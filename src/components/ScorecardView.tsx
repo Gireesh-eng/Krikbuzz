@@ -39,7 +39,7 @@ export function ScorecardView({
 
   if (!innContext) {
     return (
-      <div className="kb-sheet p-5">
+      <div role="status" aria-label="Loading scorecard" className="kb-sheet p-5">
         <div className="h-5 w-44 animate-pulse rounded-lg bg-[#ECECEF]" />
         <div className="mt-4 space-y-2.5">
           {[0, 1, 2, 3].map((i) => (
@@ -69,7 +69,7 @@ export function ScorecardView({
               : 'text-[#5E636E] hover:text-[#1C1C1C]'
           }`}
         >
-          {innContext.teamA} · 1st Inn
+          {innContext.teamA} 1st Inn
         </button>
         <button
           type="button"
@@ -83,18 +83,18 @@ export function ScorecardView({
               : 'text-[#5E636E] hover:text-[#1C1C1C]'
           }`}
         >
-          {innContext.teamB} · 2nd Inn
+          {innContext.teamB} 2nd Inn
         </button>
       </div>
 
       {/* Batting Card */}
       <section className="kb-sheet overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8E8EC] px-4 py-3.5 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/12 px-4 py-3.5 sm:px-5">
           <h3 className="font-display text-sm font-extrabold text-[#1C1C1C]">
             {innContext.scoreboard.battingTeam} Batting
           </h3>
           <span className="rounded-full bg-[#EFF8F3] px-2.5 py-1 font-mono text-[11px] font-bold tabular-nums text-[#0D5C3E]">
-            {innContext.scoreboard.runs}/{innContext.scoreboard.wickets} · {innContext.scoreboard.overs} ov
+            {innContext.scoreboard.runs}/{innContext.scoreboard.wickets} ({innContext.scoreboard.overs} ov)
           </span>
         </div>
 
@@ -110,7 +110,7 @@ export function ScorecardView({
                 <th className="px-4 py-2.5 text-right sm:px-5">SR</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#F0F0F3]">
+            <tbody className="divide-y divide-black/10">
               {innContext.battingStats.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-5 py-8 text-center text-xs text-[#696969]">
@@ -163,7 +163,7 @@ export function ScorecardView({
 
       {/* Bowling Card */}
       <section className="kb-sheet overflow-hidden">
-        <div className="border-b border-[#E8E8EC] px-4 py-3.5 sm:px-5">
+        <div className="border-b border-black/12 px-4 py-3.5 sm:px-5">
           <h3 className="font-display text-sm font-extrabold text-[#1C1C1C]">
             {innContext.scoreboard.bowlingTeam} Bowling
           </h3>
@@ -180,7 +180,7 @@ export function ScorecardView({
                 <th className="px-4 py-2.5 text-right sm:px-5">Econ</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#F0F0F3]">
+            <tbody className="divide-y divide-black/10">
               {innContext.bowlingStats.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-5 py-8 text-center text-xs text-[#696969]">
@@ -229,7 +229,7 @@ export function ScorecardView({
           {innContext.fallOfWickets.length === 0 ? (
             <p className="mt-2.5 text-xs text-[#696969]">No wickets fallen yet.</p>
           ) : (
-            <ul className="mt-2.5 divide-y divide-[#F0F0F3] text-xs">
+            <ul className="mt-2.5 divide-y divide-black/10 text-xs">
               {innContext.fallOfWickets.map((fow) => (
                 <li key={fow.wicketNumber} className="flex items-center justify-between gap-2 py-2.5">
                   <span className="text-[#1C1C1C]">
@@ -250,18 +250,18 @@ export function ScorecardView({
           {innContext.overByOverRuns.length === 0 ? (
             <p className="mt-2.5 text-xs text-[#696969]">No overs started yet.</p>
           ) : (
-            <ul className="mt-2.5 divide-y divide-[#F0F0F3] text-xs">
+            <ul className="mt-2.5 divide-y divide-black/10 text-xs">
               {innContext.overByOverRuns.map((ov) => (
                 <li key={ov.over} className="flex items-center justify-between gap-3 py-2.5">
                   <div className="min-w-0">
                     <span className="font-bold text-[#1C1C1C]">Over {ov.over}</span>
-                    <span className="ml-2 font-mono text-[11px] text-[#696969]">
-                      {ov.balls.join(' · ')}
+                    <span className="ml-2 font-mono text-[11px] text-[#5E636E]">
+                      {ov.balls.join('  ')}
                     </span>
                   </div>
                   <span className="font-mono font-bold tabular-nums text-[#1C1C1C] whitespace-nowrap">
                     {ov.runs} r
-                    {ov.wickets > 0 && <span className="ml-1 text-[#E23744]">· {ov.wickets}w</span>}
+                    {ov.wickets > 0 && <span className="ml-1.5 text-[#E23744]">{ov.wickets}w</span>}
                   </span>
                 </li>
               ))}

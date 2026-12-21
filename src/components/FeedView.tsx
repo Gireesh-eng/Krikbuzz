@@ -40,7 +40,7 @@ export function FeedView({ balls, inningsSummaries, loading }: FeedViewProps) {
       <div className="kb-sheet p-5 space-y-4">
         <div className="h-6 w-36 animate-pulse rounded-lg bg-[#ECECEF]" />
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="flex gap-3.5 border-t border-[#F0F0F3] pt-4">
+          <div key={i} className="flex gap-3.5 border-t border-black/10 pt-4">
             <div className="h-8 w-8 shrink-0 animate-pulse rounded-lg bg-[#ECECEF]" />
             <div className="flex-1 space-y-2">
               <div className="h-4 w-3/4 animate-pulse rounded bg-[#ECECEF]" />
@@ -111,7 +111,7 @@ export function FeedView({ balls, inningsSummaries, loading }: FeedViewProps) {
       </div>
 
       {/* Ball-by-ball card sheet */}
-      <section aria-label="Ball-by-ball commentary" className="kb-sheet overflow-hidden">
+      <section aria-label="Ball-by-ball commentary" className="kb-sheet overflow-clip">
         {orderedDesc.length === 0 ? (
           <div className="px-6 py-14 text-center">
             <p className="text-sm font-bold text-[#1C1C1C]">
@@ -126,7 +126,7 @@ export function FeedView({ balls, inningsSummaries, loading }: FeedViewProps) {
             </p>
           </div>
         ) : (
-          <ol className="divide-y divide-[#F0F0F3]" data-testid="ball-feed">
+          <ol className="divide-y divide-black/10" data-testid="ball-feed">
             {orderedDesc.map((ball, idx) => {
               const prev = orderedDesc[idx - 1];
               const isNewOverBoundary =
@@ -141,7 +141,7 @@ export function FeedView({ balls, inningsSummaries, loading }: FeedViewProps) {
                   {isNewOverBoundary && (
                     <li className="flex items-center justify-between gap-2 bg-[#F8F8FA] px-4 py-2 text-xs sm:px-5">
                       <span className="font-bold text-[#1C1C1C]">
-                        End of Over {ball.over} · Inn {ball.innings}
+                        End of Over {ball.over}, Inn {ball.innings}
                       </span>
                       <span className="font-mono font-semibold tabular-nums text-[#0D5C3E]">
                         {ball.scoreboard.battingTeam} {ball.scoreboard.runs}/{ball.scoreboard.wickets}
@@ -168,15 +168,13 @@ export function FeedView({ balls, inningsSummaries, loading }: FeedViewProps) {
                       <p className="text-[14px] leading-[1.52] text-[#1C1C1C]">
                         {cleanCommentary}
                       </p>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#696969]">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[#5E636E]">
                         <span className="font-medium text-[#3F434A]">
                           {ball.bowler} to {ball.batter}
                         </span>
-                        <span aria-hidden="true" className="text-[#D2D4DC]">·</span>
                         <span className="font-mono tabular-nums">
                           {ball.scoreboard.runs}/{ball.scoreboard.wickets} ({ball.scoreboard.overs})
                         </span>
-                        <span aria-hidden="true" className="text-[#D2D4DC]">·</span>
                         <span className="font-mono tabular-nums">Inn {ball.innings}</span>
                       </div>
                     </div>

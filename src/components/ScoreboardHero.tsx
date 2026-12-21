@@ -143,11 +143,10 @@ export function ScoreboardHero({
               {connLabel}
             </span>
             <span className="truncate font-medium text-[#D2DDD7]">
-              {context?.title ?? 'India vs Australia'}
+              {(context?.title ?? 'India vs Australia T20 Live').replace(/\s*[—–]\s*/g, ' ')}
             </span>
-            <span aria-hidden="true" className="hidden text-white/25 sm:inline">·</span>
             <span className="hidden shrink-0 font-mono text-[11px] tabular-nums text-[#9CB0A5] sm:inline">
-              {statusText} · #{loopCount}
+              {statusText}, Match {loopCount}
             </span>
           </div>
 
@@ -301,6 +300,12 @@ export function ScoreboardHero({
                 {context?.resultText && (
                   <p className="mt-2.5 text-xs font-semibold text-[#FCD34D] sm:text-[13px]">
                     {context.resultText}
+                    {context.status === 'completed' ? ' Next match starting soon.' : ''}
+                  </p>
+                )}
+                {!context?.resultText && context?.status === 'completed' && (
+                  <p className="mt-2.5 text-xs font-semibold text-[#FCD34D] sm:text-[13px]">
+                    Match finished. Next match starting soon.
                   </p>
                 )}
               </>
@@ -313,7 +318,7 @@ export function ScoreboardHero({
           </div>
 
           {/* Active Crease panel */}
-          <div className="grid grid-cols-2 gap-4 rounded-xl bg-white/[0.06] px-4 py-3 text-xs backdrop-blur-xs lg:col-span-5">
+          <div className="grid grid-cols-2 gap-4 rounded-xl bg-[#0D2B1F]/90 px-4 py-3 text-xs lg:col-span-5">
             <div className="space-y-1.5 min-w-0">
               <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#9CB0A5]">
                 Batting
@@ -364,7 +369,7 @@ export function ScoreboardHero({
         </div>
 
         {/* Auto-scrolling Recent deliveries strip */}
-        <div className="mt-4 flex items-center gap-2.5 border-t border-white/10 pt-3">
+        <div className="mt-4 flex items-center gap-2.5 border-t border-white/15 pt-3">
           <span className="shrink-0 text-[11px] font-semibold text-[#9CB0A5] whitespace-nowrap">
             Recent
           </span>
@@ -387,7 +392,7 @@ export function ScoreboardHero({
                   return (
                     <span
                       key={ball.seq}
-                      title={`Over ${formatBallOverLabel(ball)} — ${ball.commentary}`}
+                      title={`Over ${formatBallOverLabel(ball)}: ${ball.commentary}`}
                       className={`inline-flex h-7 min-w-[28px] shrink-0 items-center justify-center rounded-lg px-1.5 font-mono text-[11px] font-bold tabular-nums ${ballStampClass(ball)} ${
                         isLatest && !paused ? 'animate-kb-ball ring-[1.5px] ring-white/80' : isLatest ? 'ring-[1.5px] ring-white/80' : ''
                       }`}

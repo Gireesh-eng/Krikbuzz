@@ -9,8 +9,8 @@
   --color-canvas: #f4f4f6;
   --color-sheet: #ffffff;
   --color-surface-soft: #f8f8fa;
-  --color-rule: #e8e8ec;
-  --color-rule-soft: #f0f0f3;
+  --color-rule: rgba(0, 0, 0, 0.14);
+  --color-rule-soft: rgba(0, 0, 0, 0.09);
   --color-ink: #1c1c1c;
   --color-ink-secondary: #5e636e;
   --color-ink-muted: #8a8f98;
@@ -32,7 +32,6 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    scroll-behavior: smooth;
   }
 
   body {
@@ -50,16 +49,16 @@
   /* Sushi elevated white card — soft radius, whisper shadow, hairline border */
   .kb-sheet {
     background-color: #ffffff;
-    border: 1px solid #e8e8ec;
+    border: 1px solid rgba(0, 0, 0, 0.13);
     border-radius: 16px;
-    box-shadow: 0 2px 10px -4px rgba(28, 28, 28, 0.06);
+    box-shadow: 0 2px 10px -4px rgba(0, 0, 0, 0.09);
   }
 
   .kb-menu {
     background-color: #ffffff;
-    border: 1px solid #e2e2e7;
+    border: 1px solid rgba(0, 0, 0, 0.16);
     border-radius: 14px;
-    box-shadow: 0 18px 42px -12px rgba(28, 28, 28, 0.2);
+    box-shadow: 0 18px 42px -12px rgba(28, 28, 28, 0.22);
     animation: kb-pop 180ms var(--ease-sushi) both;
   }
 
@@ -75,17 +74,17 @@
     font-size: 0.75rem;
     font-weight: 600;
     line-height: 1;
-    border: 1px solid #e2e2e7;
+    border: 1px solid rgba(0, 0, 0, 0.15);
     background-color: #ffffff;
-    color: #3f434a;
-    box-shadow: 0 1px 2px rgba(28, 28, 28, 0.03);
+    color: #2f333a;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
     transition: all 160ms var(--ease-sushi);
     white-space: nowrap;
     flex-shrink: 0;
   }
 
   .kb-chip:hover:not(:disabled) {
-    border-color: #c7c9d1;
+    border-color: rgba(0, 0, 0, 0.3);
     background-color: #fafafc;
   }
 
@@ -195,7 +194,7 @@
     line-height: 1;
     color: #1c1c1c;
     background-color: #ffffff;
-    border: 1px solid #dcdce3;
+    border: 1px solid rgba(0, 0, 0, 0.18);
     transition: border-color 150ms var(--ease-sushi), background-color 150ms var(--ease-sushi), transform 120ms var(--ease-sushi);
     white-space: nowrap;
     flex-shrink: 0;
@@ -203,7 +202,7 @@
 
   .kb-btn-outline:hover:not(:disabled) {
     background-color: #f8f8fa;
-    border-color: #b9bcc6;
+    border-color: rgba(0, 0, 0, 0.34);
   }
 
   .kb-btn-outline:active:not(:disabled) {
@@ -229,7 +228,7 @@
     font-size: 0.875rem;
     color: #1c1c1c;
     background-color: #f8f8fa;
-    border: 1px solid #e2e2e7;
+    border: 1px solid rgba(0, 0, 0, 0.15);
     transition: border-color 160ms var(--ease-sushi), background-color 160ms var(--ease-sushi), box-shadow 160ms var(--ease-sushi);
   }
 
@@ -238,7 +237,7 @@
   }
 
   .kb-field:hover:not(:disabled) {
-    border-color: #c8cbd3;
+    border-color: rgba(0, 0, 0, 0.28);
     background-color: #ffffff;
   }
 
@@ -369,7 +368,7 @@
 }
 
 .animate-kb-view {
-  animation: kb-view-in 240ms var(--ease-sushi) both;
+  animation: kb-view-in 200ms var(--ease-sushi) backwards;
 }
 
 .animate-kb-score {

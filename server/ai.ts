@@ -15,7 +15,9 @@ const ai = geminiApiKey
     })
   : null;
 
-const MODEL = 'gemini-helium';
+const MODEL = 'gemini-3.5-flash-lite';
+const QUOTA_COOLDOWN_MS = 60_000;
+let llmCooldownUntil = 0;
 
 const PROFANITY_PATTERNS: RegExp[] = [
   /\b(idiot|moron|stupid|dumbass|asshole|bastard|bitch|fuck|fucking|shit|cunt|slut|whore|nigger|faggot|retard|kys|kill yourself|die bitch)\b/i,
@@ -34,7 +36,7 @@ export function touchApiActivity(): void {
 }
 
 export function isLlmActiveForCommentary(): boolean {
-  if (!ai) return false;
+  if (!ai || Date.now() < llmCooldownUntil) return false;
   if (activeViewerCountGetter() > 0) return true;
   return Date.now() - lastApiActivityAt <= LLM_VIEWER_IDLE_WINDOW_MS;
 }
@@ -42,21 +44,17 @@ export function isLlmActiveForCommentary(): boolean {
 async function callGeminiText(params: {
   systemInstruction: string;
   input: string;
-  thinkingLevel?: 'minimal' | 'low' | 'medium';
   timeoutMs?: number;
 }): Promise<string | null> {
-  if (!ai) return null;
+  if (!ai || Date.now() < llmCooldownUntil) return null;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 6000);
+  const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 4500);
   try {
     const interaction = await Promise.race([
       ai.interactions.create({
         model: MODEL,
         input: params.input,
         system_instruction: params.systemInstruction,
-        generation_config: {
-          thinking_level: params.thinkingLevel ?? 'minimal',
-        },
         store: false,
       }),
       new Promise<never>((_, reject) => {
@@ -65,7 +63,12 @@ async function callGeminiText(params: {
     ]);
     const text = interaction.output_text?.trim();
     return text || null;
-  } catch {
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes('429') || /rate limit|quota/i.test(msg)) {
+      llmCooldownUntil = Date.now() + QUOTA_COOLDOWN_MS;
+      console.warn('[ai] Rate limit hit — pausing LLM calls for 60s and using fast grounded fallbacks.');
+    }
     return null;
   } finally {
     clearTimeout(timer);
@@ -94,7 +97,6 @@ export async function generateLiveCommentary(ball: BallRecord): Promise<string> 
     systemInstruction:
       'You are an energetic live cricket commentator. Write exactly ONE crisp sentence (max 22 words) describing this delivery strictly using the JSON fields provided. Never invent fielding positions, speeds, or facts not in the JSON.',
     input: JSON.stringify(structuredPayload),
-    thinkingLevel: 'minimal',
     timeoutMs: 4000,
   });
   return output ? output.replace(/^["']|["']$/g, '').trim() : fallback;
@@ -140,7 +142,6 @@ export async function answerMatchQuestion(
   const output = await callGeminiText({
     systemInstruction,
     input: `MatchContext JSON:\n${JSON.stringify(compactContext)}\n\nQuestion: ${question}`,
-    thinkingLevel: 'low',
     timeoutMs: 7000,
   });
 
@@ -148,13 +149,19 @@ export async function answerMatchQuestion(
 }
 
 const SPAM_LINK_PATTERN = /(https?:\/\/\S+|www\.\S+)/i;
+const SAFE_QUICK_REACTIONS = new Set([
+  'what a shot!',
+  'huge wicket right there!',
+  'momentum swinging fast this over.',
+  'super bowling, great line.',
+]);
 
 export async function moderateChatMessage(text: string): Promise<{ allowed: boolean; reason?: string }> {
   const trimmed = text.trim();
   if (!trimmed) {
     return { allowed: false, reason: 'Message cannot be empty.' };
   }
-  // Fast deterministic profanity, abuse, and spam-link guard (< 1ms — never blocks live fan chat on LLM latency)
+  // Fast deterministic profanity, abuse, and spam-link guard (< 1ms)
   if (PROFANITY_PATTERNS.some((pattern) => pattern.test(trimmed))) {
     return { allowed: false, reason: 'Message blocked by moderation' };
   }
@@ -163,6 +170,24 @@ export async function moderateChatMessage(text: string): Promise<{ allowed: bool
   }
   if (/(.)\1{14,}/.test(trimmed)) {
     return { allowed: false, reason: 'Message blocked by moderation' };
+  }
+
+  // Built-in quick reaction chips are pre-approved so tapping them never waits on LLM latency
+  if (SAFE_QUICK_REACTIONS.has(trimmed.toLowerCase())) {
+    return { allowed: true };
+  }
+
+  // AI moderation for freeform user messages (UI already shows 0ms optimistic render & rolls back cleanly on 422)
+  if (ai && trimmed.length >= 6) {
+    const verdict = await callGeminiText({
+      systemInstruction:
+        'You are a strict sports fan-chat moderator. Reply with exactly "ALLOW" or "BLOCK". Block hate speech, slurs, harassment, threats, xenophobia, spam links, or abusive insults. Allow normal cricket banter, cheers, frustration about dropped catches, and match predictions.',
+      input: trimmed,
+      timeoutMs: 4000,
+    });
+    if (verdict && verdict.toUpperCase().startsWith('BLOCK')) {
+      return { allowed: false, reason: 'Message blocked by moderation' };
+    }
   }
 
   return { allowed: true };
@@ -197,7 +222,6 @@ export async function generateInningsSummary(context: MatchContext): Promise<str
       bowlingStats: context.bowlingStats.slice(0, 6),
       overByOverRuns: context.overByOverRuns,
     }),
-    thinkingLevel: 'minimal',
     timeoutMs: 5000,
   });
 

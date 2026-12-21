@@ -20,14 +20,9 @@ docker compose up --build
 
 Nginx proxies `/api` and `/ws` (with Upgrade headers) across `api-1` (`ENABLE_SIMULATOR=true`) and `api-2` (`ENABLE_SIMULATOR=false`).
 
-## Seeded Test Logins
+## Accounts
 
-| Role  | Email                  | Password    |
-| ----- | ---------------------- | ----------- |
-| Admin | `admin@krikbuzz.live`  | `admin1234` |
-| Fan   | `fan@krikbuzz.live`    | `fan1234`   |
-
-Override these with `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `FAN_EMAIL`, and `FAN_PASSWORD` environment variables.
+New signups receive the `fan` role automatically. Admin accounts are managed directly in the database (`users.role = 'admin'`).
 
 ## Running Tests
 

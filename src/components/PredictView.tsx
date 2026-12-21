@@ -35,8 +35,8 @@ const BUCKETS: Array<{
   tag: string;
   hint: string;
 }> = [
-  { value: '0-5', label: '0–5', tag: 'Tight over', hint: 'Dot balls or a wicket' },
-  { value: '6-10', label: '6–10', tag: 'Par over', hint: 'Singles with a boundary' },
+  { value: '0-5', label: '0-5', tag: 'Tight over', hint: 'Dot balls or a wicket' },
+  { value: '6-10', label: '6-10', tag: 'Par over', hint: 'Singles with a boundary' },
   { value: '11+', label: '11+', tag: 'Big over', hint: 'Boundaries or sixes' },
 ];
 
@@ -127,25 +127,25 @@ export function PredictView({
     <div className="animate-kb-view space-y-4">
       {/* Sushi Micro-Prediction Order Card */}
       <section className="kb-sheet overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F0F0F3] px-4 py-4 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/10 px-4 py-4 sm:px-5">
           <div>
             <h2 className="font-display text-lg font-extrabold tracking-[-0.02em] text-[#1C1C1C]">
               Over Predictor
             </h2>
-            <p className="mt-0.5 text-xs text-[#696969]">
+            <p className="mt-0.5 text-xs text-[#5E636E]">
               Exact <span className="font-mono font-bold text-[#0D5C3E]">+10 pts</span>
-              <span className="mx-1.5 text-[#D2D4DC]">·</span>
+              <span className="mx-2 text-black/20">|</span>
               Adjacent <span className="font-mono font-bold text-[#B45309]">+3 pts</span>
             </p>
           </div>
           {nextOpen ? (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EFF8F3] px-3 py-1 text-[11px] font-bold text-[#0D5C3E]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#0D5C3E] animate-kb-live-dot" aria-hidden="true" />
-              Inn {targetInnings} · Ov {activeOver} open
+              Inn {targetInnings}, Ov {activeOver} open
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3C7] px-3 py-1 text-[11px] font-bold text-[#92400E]">
-              <LockSimple size={12} weight="bold" />
+              <LockSimple size={12} weight="bold" aria-hidden="true" />
               All locked
             </span>
           )}
@@ -153,11 +153,11 @@ export function PredictView({
 
         {/* Live Lock Progress Bar */}
         {nextOpen && targetInnings === currentInnings && (
-          <div className="border-b border-[#F0F0F3] bg-[#FAFAFC] px-4 py-2.5 sm:px-5">
+          <div className="border-b border-black/10 bg-[#FAFAFC] px-4 py-2.5 sm:px-5">
             <div className="flex items-center justify-between text-[11px] font-semibold text-[#5E636E]">
               <span>Over {liveOverNum} progress</span>
               <span className="font-mono tabular-nums text-[#1C1C1C]">
-                {ballsInActiveOver}/6 · locks in {ballsUntilLock} {ballsUntilLock === 1 ? 'ball' : 'balls'}
+                {ballsInActiveOver}/6, locks in {ballsUntilLock} {ballsUntilLock === 1 ? 'ball' : 'balls'}
               </span>
             </div>
             <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#E8E8EC]">
@@ -231,7 +231,7 @@ export function PredictView({
                   className={`group flex flex-col justify-between rounded-xl border p-4 text-left transition-all active:scale-[0.98] disabled:opacity-50 ${
                     active
                       ? 'border-[#0D5C3E] bg-[#EFF8F3] shadow-[0_4px_14px_-6px_rgba(13,92,62,0.3)]'
-                      : 'border-[#E8E8EC] bg-white hover:border-[#C7C9D1]'
+                      : 'border-black/14 bg-white hover:border-black/30'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -256,14 +256,14 @@ export function PredictView({
         </div>
 
         {/* Zomato-style thumb-friendly CTA footer */}
-        <div className="flex flex-col gap-2.5 border-t border-[#F0F0F3] bg-[#FAFAFC] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <div className="flex flex-col gap-2.5 border-t border-black/10 bg-[#FAFAFC] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <p className="text-xs font-medium text-[#5E636E]">
             {alreadyPredicted
               ? `Locked for Innings ${targetInnings}, Over ${activeOver}.`
               : lockState.locked
               ? lockState.reason
               : user
-              ? `Selected: ${selectedBucket} runs · Inn ${targetInnings}, Ov ${activeOver}`
+              ? `Selected: ${selectedBucket} runs for Inn ${targetInnings}, Ov ${activeOver}`
               : 'Sign in to lock your over prediction.'}
           </p>
           <button
@@ -285,7 +285,7 @@ export function PredictView({
 
       {/* Leaderboard Card */}
       <section className="kb-sheet overflow-hidden">
-        <div className="flex items-center justify-between gap-2 border-b border-[#F0F0F3] px-4 py-3.5 sm:px-5">
+        <div className="flex items-center justify-between gap-2 border-b border-black/10 px-4 py-3.5 sm:px-5">
           <div className="flex items-center gap-2">
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#FEF3C7] text-[#B45309]">
               <Trophy size={16} weight="fill" />
@@ -296,7 +296,7 @@ export function PredictView({
           </div>
           {myEntry && (
             <span className="rounded-full bg-[#EFF8F3] px-2.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-[#0D5C3E]">
-              You · #{myEntry.rank}
+              You, Rank {myEntry.rank}
             </span>
           )}
         </div>
@@ -308,7 +308,7 @@ export function PredictView({
         ) : (
           <>
             {topThree.length >= 2 && (
-              <div className="grid grid-cols-3 divide-x divide-[#F0F0F3] border-b border-[#F0F0F3] bg-[#FAFAFC]">
+              <div className="grid grid-cols-3 divide-x divide-black/10 border-b border-black/10 bg-[#FAFAFC]">
                 {topThree.map((entry) => {
                   const accent =
                     entry.rank === 1
@@ -319,8 +319,8 @@ export function PredictView({
                   return (
                     <div key={entry.userId} className="px-3 py-3.5 text-center">
                       <div className={`inline-flex items-center gap-1 font-mono text-xs font-bold ${accent}`}>
-                        <Medal size={14} weight="fill" />
-                        #{entry.rank}
+                        <Medal size={14} weight="fill" aria-hidden="true" />
+                        Rank {entry.rank}
                       </div>
                       <div className="mt-1 truncate text-xs font-bold text-[#1C1C1C]">
                         {entry.userName}
@@ -334,7 +334,7 @@ export function PredictView({
               </div>
             )}
 
-            <ul className="divide-y divide-[#F0F0F3] text-xs">
+            <ul className="divide-y divide-black/10 text-xs">
               {leaderboard.map((entry) => {
                 const isMe = user?.id === entry.userId;
                 return (
@@ -354,7 +354,7 @@ export function PredictView({
                           {isMe && <span className="ml-1.5 text-[#0D5C3E]">(You)</span>}
                         </div>
                         <div className="text-[11px] text-[#696969] tabular-nums">
-                          {entry.correctPredictions} exact · {entry.totalPredictions} picks
+                          {entry.correctPredictions} exact, {entry.totalPredictions} picks
                         </div>
                       </div>
                     </div>
@@ -371,7 +371,7 @@ export function PredictView({
 
       {/* Your Picks */}
       <section className="kb-sheet overflow-hidden">
-        <div className="border-b border-[#F0F0F3] px-4 py-3.5 sm:px-5">
+        <div className="border-b border-black/10 px-4 py-3.5 sm:px-5">
           <h3 className="font-display text-sm font-extrabold text-[#1C1C1C]">Your Picks</h3>
         </div>
         {!user ? (
@@ -383,7 +383,7 @@ export function PredictView({
             No picks yet. Choose an open over above to play.
           </div>
         ) : (
-          <ul className="divide-y divide-[#F0F0F3] text-xs">
+          <ul className="divide-y divide-black/10 text-xs">
             {predictions.map((p) => (
               <li
                 key={p.id}
@@ -391,7 +391,7 @@ export function PredictView({
               >
                 <div className="flex items-center gap-3">
                   <span className="rounded-lg bg-[#F4F4F6] px-2.5 py-1 font-mono font-bold text-[#1C1C1C]">
-                    I{p.innings}·O{p.over}
+                    Inn {p.innings} Ov {p.over}
                   </span>
                   <div>
                     <span className="font-bold text-[#1C1C1C]">Picked {p.bucket} runs</span>

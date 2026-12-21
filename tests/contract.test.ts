@@ -5,8 +5,8 @@
 import assert from 'node:assert/strict';
 
 const BASE_URL = (process.env.BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@krikbuzz.live';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin1234';
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL || '';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 
 async function req(path: string, init: RequestInit = {}) {
   const res = await fetch(`${BASE_URL}${path}`, {
@@ -39,6 +39,7 @@ async function run() {
   const fanToken = signup.body.token as string;
 
   // 3. Admin login
+  assert.ok(ADMIN_EMAIL && ADMIN_PASSWORD, 'Set ADMIN_EMAIL and ADMIN_PASSWORD env vars to run admin contract checks.');
   const adminLogin = await req('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),

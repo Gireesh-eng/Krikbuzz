@@ -20,6 +20,26 @@ export class WsHub {
   private wss: WebSocketServer | null = null;
   private clients = new Set<ClientState>();
   private heartbeatTimer: NodeJS.Timeout | null = null;
+  private replayCache = new Map<
+    string,
+    { expiresAt: number; promise: Promise<import('../src/shared/types').BallRecord[]> }
+  >();
+
+  private getReplayBalls(matchId: string): Promise<import('../src/shared/types').BallRecord[]> {
+    const now = Date.now();
+    const existing = this.replayCache.get(matchId);
+    if (existing && existing.expiresAt > now) {
+      return existing.promise;
+    }
+    const promise = getDb()
+      .getAllBallsForMatch(matchId)
+      .catch((err) => {
+        this.replayCache.delete(matchId);
+        throw err;
+      });
+    this.replayCache.set(matchId, { expiresAt: now + 600, promise });
+    return promise;
+  }
 
   getActiveClientCount(): number {
     return this.clients.size;
@@ -51,6 +71,9 @@ export class WsHub {
 
       // Step 1: Subscribe immediately in `replaying` state with a per-connection liveBuffer
       client.unsubscribe = pubsub.subscribe(matchId, (event) => {
+        if (event.type === 'ball' || event.type === 'match_reset') {
+          this.replayCache.delete(matchId);
+        }
         if (client.mode === 'replaying') {
           client.liveBuffer.push(event);
           return;
@@ -96,13 +119,13 @@ export class WsHub {
 
   private async performReplay(client: ClientState, matchId: string, since: number): Promise<void> {
     try {
-      const db = getDb();
-      const currentLastSeq = await db.getLastSeq(matchId);
+      const allBalls = await this.getReplayBalls(matchId);
+      const currentLastSeq = allBalls.length > 0 ? allBalls[allBalls.length - 1].seq : 0;
       // If a match reset occurred while this client was disconnected, its `since` may exceed the new match's seq
       const effectiveSince = since > currentLastSeq ? 0 : since;
       client.lastSentSeq = effectiveSince;
 
-      const historicalBalls = await db.getBalls(matchId, effectiveSince);
+      const historicalBalls = allBalls.filter((b) => b.seq > effectiveSince);
       for (const ball of historicalBalls) {
         if (client.ws.readyState !== WebSocket.OPEN) return;
         const payload: WsServerEvent = {

@@ -164,7 +164,7 @@ export function ChatPanel({
         if (err.status === 429) {
           const secs = err.retryAfterSeconds ?? 5;
           setCooldown(secs);
-          setError(`Slow mode active · wait ${secs}s`);
+          setError(`Slow mode active, wait ${secs}s`);
         } else if (err.status === 422) {
           setError(err.message || 'Message paused by moderation. Keep chat respectful.');
         } else {
@@ -199,7 +199,7 @@ export function ChatPanel({
       }`}
     >
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-[#F0F0F3] px-4 py-3.5">
+      <div className="flex items-center justify-between gap-2 border-b border-black/10 px-4 py-3.5">
         <div className="flex items-center gap-2">
           <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#EFF8F3] text-[#0D5C3E]">
             <ChatCircleText size={16} weight="fill" />
@@ -297,7 +297,7 @@ export function ChatPanel({
       </div>
 
       {/* Composer + Quick Reaction Chips */}
-      <div className="border-t border-[#F0F0F3] bg-[#FAFAFC] px-3 py-2.5">
+      <div className="border-t border-black/10 bg-[#FAFAFC] px-3 py-2.5">
         {user && (
           <div className="mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {QUICK_REACTIONS.map((item) => (

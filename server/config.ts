@@ -13,11 +13,6 @@ export const MATCH_RESET_PAUSE_MS = Math.max(2000, Number(process.env.MATCH_RESE
 // Use process.env.JWT_SECRET when provided; generate an ephemeral secret in memory otherwise.
 export const JWT_SECRET = process.env.JWT_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
 
-export const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'admin@krikbuzz.live').trim().toLowerCase();
-export const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin1234';
-export const FAN_EMAIL = (process.env.FAN_EMAIL || 'fan@krikbuzz.live').trim().toLowerCase();
-export const FAN_PASSWORD = process.env.FAN_PASSWORD || 'fan1234';
-
 export const DATA_DIR = path.resolve(process.cwd(), '.data');
 export const DATA_FILE = path.resolve(DATA_DIR, 'krikbuzz-db.json');
 

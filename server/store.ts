@@ -2,14 +2,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import bcrypt from 'bcryptjs';
 import {
-  ADMIN_EMAIL,
-  ADMIN_PASSWORD,
   CHAT_RATE_LIMIT_MAX,
   CHAT_RATE_LIMIT_WINDOW_MS,
   DATA_DIR,
   DATA_FILE,
-  FAN_EMAIL,
-  FAN_PASSWORD,
   MAX_OVERS_PER_INNINGS,
 } from './config';
 import {
@@ -201,33 +197,11 @@ export class DataStore {
   }
 
   private seedDefaults(): void {
-    // Seed admin and fan test users if absent
-    if (!this.data.users.some((u) => u.email === ADMIN_EMAIL)) {
-      this.data.users.push({
-        id: crypto.randomUUID(),
-        email: ADMIN_EMAIL,
-        passwordHash: bcrypt.hashSync(ADMIN_PASSWORD, 10),
-        name: 'Match Admin',
-        role: 'admin',
-        createdAt: new Date().toISOString(),
-      });
-    }
-    if (!this.data.users.some((u) => u.email === FAN_EMAIL)) {
-      this.data.users.push({
-        id: crypto.randomUUID(),
-        email: FAN_EMAIL,
-        passwordHash: bcrypt.hashSync(FAN_PASSWORD, 10),
-        name: 'Aarav Patel',
-        role: 'fan',
-        createdAt: new Date().toISOString(),
-      });
-    }
-
     // Seed demo match if absent
     if (!this.data.matches.some((m) => m.id === 'demo')) {
       this.data.matches.push({
         id: 'demo',
-        title: 'India vs Australia — T20 Live',
+        title: 'India vs Australia T20 Live',
         teamA: 'India',
         teamB: 'Australia',
         status: 'live',

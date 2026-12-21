@@ -89,15 +89,18 @@ export default function App() {
   const bgShellRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const onScroll = () => {
-      const el = heroWrapRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      setShowMiniBar(rect.bottom < 58);
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
-    return () => window.removeEventListener('scroll', onScroll);
+    const el = heroWrapRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        setShowMiniBar(!entry.isIntersecting && entry.boundingClientRect.bottom < 58);
+      },
+      { threshold: 0, rootMargin: '-58px 0px 0px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
 
   const lastSeqRef = useRef(0);
@@ -348,7 +351,7 @@ export default function App() {
           try {
             navigator.serviceWorker.ready
               .then((reg) =>
-                reg.showNotification('Wicket Alert · Krikbuzz Live', {
+                reg.showNotification('Wicket Alert - Krikbuzz Live', {
                   body: `${incoming.batter} out (${incoming.wicketType || 'out'})! ${incoming.scoreboard.battingTeam} ${incoming.scoreboard.runs}/${incoming.scoreboard.wickets} (${incoming.scoreboard.overs})`,
                   tag: 'krikbuzz-wicket',
                 })
@@ -507,7 +510,7 @@ export default function App() {
           setPredictions([]);
           hydrateMatch();
           if (!authModalOpenRef.current && !accountMenuOpenRef.current) {
-            showToast(`New match started (Match #${payload.loopCount}).`, 'info');
+            showToast(`New match started (Match ${payload.loopCount}).`, 'info');
           }
         }
       };
@@ -657,11 +660,17 @@ export default function App() {
 
   return (
     <div className="min-h-dvh bg-[#F4F4F6] text-[#1C1C1C] pb-24 lg:pb-12">
+      <a
+        href="#top"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-lg focus:bg-[#0D5C3E] focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-white focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
+      >
+        Skip to main content
+      </a>
       <SplashScreen />
 
       <div ref={bgShellRef} aria-hidden={authModalOpen || undefined}>
-      {/* Crisp Sushi Sticky Header */}
-      <header className="sticky top-0 z-30 border-b border-[#EAEAEF] bg-white/95 backdrop-blur-md">
+      {/* Crisp Sticky Header — fixed height with solid opaque background to prevent fast-scroll blank flashes */}
+      <header className="sticky top-0 z-30 border-b border-black/15 bg-white shadow-[0_1px_4px_rgba(0,0,0,0.06)]">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-6 px-4 sm:px-6">
           <a
             href="#top"
@@ -692,7 +701,7 @@ export default function App() {
 
           <nav
             aria-label="Primary navigation"
-            className="hidden items-center gap-1 rounded-full bg-[#F4F4F6] p-1 lg:flex"
+            className="hidden items-center gap-1 rounded-full border border-black/10 bg-[#F4F4F6] p-1 lg:flex"
           >
             {desktopNavItems.map((item) => {
               const active = activeTab === item.key || (activeTab === 'chat' && item.key === 'feed');
@@ -700,10 +709,11 @@ export default function App() {
                 <button
                   key={item.key}
                   type="button"
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => setActiveTab(item.key)}
-                  className={`min-h-[34px] rounded-full px-4 text-[13px] font-bold transition-all whitespace-nowrap shrink-0 active:scale-95 ${
+                  className={`min-h-[34px] rounded-full px-4 text-[13px] font-bold transition-all whitespace-nowrap shrink-0 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] ${
                     active
-                      ? 'bg-white text-[#1C1C1C] shadow-[0_2px_6px_rgba(28,28,28,0.08)]'
+                      ? 'bg-white text-[#1C1C1C] ring-1 ring-black/10 shadow-[0_2px_6px_rgba(0,0,0,0.08)]'
                       : 'text-[#5E636E] hover:text-[#1C1C1C]'
                   }`}
                 >
@@ -736,7 +746,7 @@ export default function App() {
                     aria-label="Account menu"
                     className="kb-menu absolute right-0 top-full z-40 mt-2 hidden w-60 p-1.5 md:block"
                   >
-                    <div className="border-b border-[#F0F0F3] px-3 py-2.5">
+                    <div className="border-b border-black/10 px-3 py-2.5">
                       <div className="truncate text-sm font-extrabold text-[#1C1C1C]">
                         {user.name}
                       </div>
@@ -779,7 +789,7 @@ export default function App() {
                       </button>
                     </div>
 
-                    <div className="border-t border-[#F0F0F3] pt-1">
+                    <div className="border-t border-black/10 pt-1">
                       <button
                         type="button"
                         role="menuitem"
@@ -805,28 +815,34 @@ export default function App() {
             )}
           </div>
         </div>
-
-        {/* Sticky Mini Live Score Anchor Bar when scrolled past hero */}
-        {showMiniBar && effectiveContext?.scoreboard && (
-          <button
-            type="button"
-            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="animate-kb-view flex w-full items-center justify-between border-t border-[#F0F0F3] bg-[#0B1F17] px-4 py-2 text-xs text-white sm:px-6"
-          >
-            <div className="mx-auto flex w-full max-w-7xl items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#E23744] animate-kb-live-dot" aria-hidden="true" />
-                <span className="font-display font-bold">{effectiveContext.scoreboard.battingTeam}</span>
-                <span className="font-mono font-bold tabular-nums text-[#74E0A8]">
-                  {effectiveContext.scoreboard.runs}/{effectiveContext.scoreboard.wickets}
-                </span>
-                <span className="font-mono text-[#B8C7BF]">({effectiveContext.scoreboard.overs})</span>
-              </div>
-              <span className="text-[11px] font-semibold text-[#C7D4CD]">Top ↑</span>
-            </div>
-          </button>
-        )}
       </header>
+
+      {/* Fixed Mini Live Score Anchor Bar rendered outside header flow so scrolling never shifts header height */}
+      {effectiveContext?.scoreboard && (
+        <button
+          type="button"
+          tabIndex={showMiniBar ? 0 : -1}
+          aria-hidden={!showMiniBar}
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          className={`fixed left-0 right-0 top-14 z-20 flex w-full items-center justify-between border-b border-white/15 bg-[#0B1F17] px-4 py-2 text-xs text-white shadow-md transition-[opacity,transform] duration-150 sm:px-6 ${
+            showMiniBar
+              ? 'pointer-events-auto translate-y-0 opacity-100'
+              : 'pointer-events-none -translate-y-2 opacity-0'
+          }`}
+        >
+          <div className="mx-auto flex w-full max-w-7xl items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#E23744] animate-kb-live-dot" aria-hidden="true" />
+              <span className="font-display font-bold">{effectiveContext.scoreboard.battingTeam}</span>
+              <span className="font-mono font-bold tabular-nums text-[#74E0A8]">
+                {effectiveContext.scoreboard.runs}/{effectiveContext.scoreboard.wickets}
+              </span>
+              <span className="font-mono text-[#B8C7BF]">({effectiveContext.scoreboard.overs})</span>
+            </div>
+            <span className="text-[11px] font-semibold text-[#C7D4CD]">Top</span>
+          </div>
+        </button>
+      )}
 
       {/* Main Content Scaffolding */}
       <main id="top" className="mx-auto max-w-7xl space-y-5 px-4 pt-4 sm:px-6 sm:pt-5">
@@ -957,7 +973,7 @@ export default function App() {
       {/* Mobile Floating Sushi Bottom Tab Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 border-t border-[#E8E8EC] bg-white/[0.96] pb-safe shadow-[0_-4px_24px_-8px_rgba(28,28,28,0.1)] backdrop-blur-md lg:hidden"
+        className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 border-t border-black/15 bg-white pb-safe shadow-[0_-3px_14px_-4px_rgba(0,0,0,0.1)] lg:hidden"
       >
         {mobileTabs.map((tab) => {
           const Icon = tab.icon;
@@ -968,8 +984,8 @@ export default function App() {
               type="button"
               onClick={() => setActiveTab(tab.key)}
               aria-current={active ? 'page' : undefined}
-              className={`relative flex min-h-[58px] flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-all active:scale-95 ${
-                active ? 'text-[#0D5C3E]' : 'text-[#8A8F98] hover:text-[#1C1C1C]'
+              className={`relative flex min-h-[58px] flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0D5C3E] ${
+                active ? 'text-[#0D5C3E]' : 'text-[#6E737D] hover:text-[#1C1C1C]'
               }`}
             >
               <span
@@ -999,10 +1015,10 @@ export default function App() {
         >
           <div
             ref={mobileSheetRef}
-            className="animate-kb-sheet w-full rounded-t-[24px] bg-white px-5 pb-safe pt-3 shadow-2xl"
+            className="animate-kb-sheet w-full rounded-t-[24px] border-t border-black/15 bg-white px-5 pb-safe pt-3 shadow-2xl"
           >
-            <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-[#D8DADF]" aria-hidden="true" />
-            <div className="flex items-center gap-3 border-b border-[#F0F0F3] pb-4">
+            <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-black/20" aria-hidden="true" />
+            <div className="flex items-center gap-3 border-b border-black/10 pb-4">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#0B1F17] font-mono text-sm font-bold text-[#74E0A8]">
                 {getUserInitials(user.name)}
               </span>

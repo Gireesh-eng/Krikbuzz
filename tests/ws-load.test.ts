@@ -7,8 +7,8 @@ import WebSocket from 'ws';
 
 const BASE_URL = (process.env.BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
 const WS_URL = process.env.WS_URL || BASE_URL.replace(/^http/, 'ws') + '/ws';
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@krikbuzz.live';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin1234';
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL || '';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 const CLIENT_COUNT = 50;
 
 function sleep(ms: number) {
@@ -40,6 +40,7 @@ function connectClient(since: number, measureAfterSeq: number): Promise<{
 
 async function run() {
   console.log(`Spawning ${CLIENT_COUNT} concurrent WS clients against ${WS_URL}...`);
+  assert.ok(ADMIN_EMAIL && ADMIN_PASSWORD, 'Set ADMIN_EMAIL and ADMIN_PASSWORD env vars to run WS load test.');
   const loginRes = await fetch(`${BASE_URL}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

@@ -21,13 +21,7 @@ import type {
   PublicUser,
   UserRole,
 } from '../src/shared/types';
-import {
-  ADMIN_EMAIL,
-  ADMIN_PASSWORD,
-  FAN_EMAIL,
-  FAN_PASSWORD,
-  MAX_OVERS_PER_INNINGS,
-} from './config';
+import { MAX_OVERS_PER_INNINGS } from './config';
 import {
   ConflictError,
   NotFoundError,
@@ -329,14 +323,14 @@ export class PostgresStore {
       )
     `);
 
-    // 3. Seed demo match & default admin/fan accounts if missing
+    // 3. Seed demo match if missing
     await this.pool.query(
       `INSERT INTO matches (id, title, team_a, team_b, status, current_innings, max_overs, loop_count, striker, non_striker, bowler, next_batter_idx, last_bowler_idx)
        VALUES ($1, $2, $3, $4, 'live', 1, $5, 1, $6, $7, $8, 2, 0)
        ON CONFLICT (id) DO NOTHING`,
       [
         'demo',
-        'India vs Australia — T20 Live',
+        'India vs Australia T20 Live',
         'India',
         'Australia',
         MAX_OVERS_PER_INNINGS,
@@ -346,23 +340,7 @@ export class PostgresStore {
       ]
     );
 
-    const adminHash = await bcrypt.hash(ADMIN_PASSWORD, 10);
-    await this.pool.query(
-      `INSERT INTO users (email, password_hash, name, role)
-       VALUES ($1, $2, 'Match Admin', 'admin')
-       ON CONFLICT (email) DO NOTHING`,
-      [ADMIN_EMAIL, adminHash]
-    );
-
-    const fanHash = await bcrypt.hash(FAN_PASSWORD, 10);
-    await this.pool.query(
-      `INSERT INTO users (email, password_hash, name, role)
-       VALUES ($1, $2, 'Aarav Patel', 'fan')
-       ON CONFLICT (email) DO NOTHING`,
-      [FAN_EMAIL, fanHash]
-    );
-
-    console.log(`[postgres] Connected and initialized successfully (${this.target}). Demo match & accounts verified.`);
+    console.log(`[postgres] Connected and initialized successfully (${this.target}). Demo match verified.`);
   }
 
   private mapMatch(row: MatchRow): StoredMatch {

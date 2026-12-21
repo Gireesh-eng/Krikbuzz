@@ -42,12 +42,12 @@ function rollDelivery(): DeliveryOutcome {
     const bat = Math.random() < 0.35 ? 4 : Math.random() < 0.5 ? 1 : 0;
     return { isLegal: false, runsBatter: bat, runsExtras: 1, extraType: 'no-ball', isWicket: false, wicketType: null };
   }
-  if (r < 0.21) {
+  if (r < 0.175) {
     const wt = WICKET_TYPES[Math.floor(Math.random() * WICKET_TYPES.length)];
     return { isLegal: true, runsBatter: 0, runsExtras: 0, extraType: null, isWicket: true, wicketType: wt };
   }
-  if (r < 0.42) return { isLegal: true, runsBatter: 0, runsExtras: 0, extraType: null, isWicket: false, wicketType: null };
-  if (r < 0.68) return { isLegal: true, runsBatter: 1, runsExtras: 0, extraType: null, isWicket: false, wicketType: null };
+  if (r < 0.39) return { isLegal: true, runsBatter: 0, runsExtras: 0, extraType: null, isWicket: false, wicketType: null };
+  if (r < 0.67) return { isLegal: true, runsBatter: 1, runsExtras: 0, extraType: null, isWicket: false, wicketType: null };
   if (r < 0.78) return { isLegal: true, runsBatter: 2, runsExtras: 0, extraType: null, isWicket: false, wicketType: null };
   if (r < 0.81) return { isLegal: true, runsBatter: 0, runsExtras: 1, extraType: 'leg-bye', isWicket: false, wicketType: null };
   if (r < 0.92) return { isLegal: true, runsBatter: 4, runsExtras: 0, extraType: null, isWicket: false, wicketType: null };
@@ -62,17 +62,20 @@ class MatchSimulator {
   private scheduleNext(matchId: string, delayMs = SIMULATOR_INTERVAL_MS): void {
     if (this.nextTickTimer) clearTimeout(this.nextTickTimer);
     if (!getDb().isSimulatorRunning()) return;
-    // Wait full interval AFTER the previous ball completes so balls never bunch up or skip after DB latency
     this.nextTickTimer = setTimeout(() => {
       this.nextTickTimer = null;
       if (!getDb().isSimulatorRunning()) return;
+      const startedAt = Date.now();
       this.step(matchId)
         .catch((err) => {
           console.error('[simulator] step error:', err instanceof Error ? err.message : String(err));
         })
         .finally(() => {
           if (getDb().isSimulatorRunning()) {
-            this.scheduleNext(matchId);
+            const elapsedMs = Date.now() - startedAt;
+            // Self-compensating ~3.0s cadence without ever bunching back-to-back after slow DB writes
+            const nextDelay = Math.max(1000, SIMULATOR_INTERVAL_MS - elapsedMs);
+            this.scheduleNext(matchId, nextDelay);
           }
         });
     }, delayMs);
