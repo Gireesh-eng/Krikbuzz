@@ -1,0 +1,425 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Zomato Sushi-inspired clean neutral scaffolding + live cricket accents */
+  --color-canvas: #f4f4f6;
+  --color-sheet: #ffffff;
+  --color-surface-soft: #f8f8fa;
+  --color-rule: #e8e8ec;
+  --color-rule-soft: #f0f0f3;
+  --color-ink: #1c1c1c;
+  --color-ink-secondary: #5e636e;
+  --color-ink-muted: #8a8f98;
+  --color-brand: #0d5c3e;
+  --color-brand-bright: #16794b;
+  --color-live: #e23744;
+  --color-pavilion: #0b1f17;
+}
+
+:root {
+  --ease-sushi: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  html {
+    background-color: #f4f4f6;
+    color: #1c1c1c;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-height: 100dvh;
+    overflow-x: hidden;
+    background-color: #f4f4f6;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  /* Sushi elevated white card — soft radius, whisper shadow, hairline border */
+  .kb-sheet {
+    background-color: #ffffff;
+    border: 1px solid #e8e8ec;
+    border-radius: 16px;
+    box-shadow: 0 2px 10px -4px rgba(28, 28, 28, 0.06);
+  }
+
+  .kb-menu {
+    background-color: #ffffff;
+    border: 1px solid #e2e2e7;
+    border-radius: 14px;
+    box-shadow: 0 18px 42px -12px rgba(28, 28, 28, 0.2);
+    animation: kb-pop 180ms var(--ease-sushi) both;
+  }
+
+  /* Sushi tactile filter chip */
+  .kb-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    min-height: 36px;
+    padding: 0.4rem 0.9rem;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1;
+    border: 1px solid #e2e2e7;
+    background-color: #ffffff;
+    color: #3f434a;
+    box-shadow: 0 1px 2px rgba(28, 28, 28, 0.03);
+    transition: all 160ms var(--ease-sushi);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .kb-chip:hover:not(:disabled) {
+    border-color: #c7c9d1;
+    background-color: #fafafc;
+  }
+
+  .kb-chip:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  .kb-chip-active {
+    background-color: #1c1c1c;
+    border-color: #1c1c1c;
+    color: #ffffff;
+    box-shadow: 0 4px 12px -4px rgba(28, 28, 28, 0.3);
+  }
+
+  .kb-chip-active:hover:not(:disabled) {
+    background-color: #2c2e33;
+    border-color: #2c2e33;
+  }
+
+  /* Primary solid ink CTA */
+  .kb-btn-ink {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 42px;
+    padding: 0.55rem 1.15rem;
+    border-radius: 10px;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    line-height: 1;
+    color: #ffffff;
+    background-color: #1c1c1c;
+    transition: background-color 150ms var(--ease-sushi), transform 120ms var(--ease-sushi), box-shadow 150ms var(--ease-sushi);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .kb-btn-ink:hover:not(:disabled) {
+    background-color: #2c2e33;
+    box-shadow: 0 6px 16px -6px rgba(28, 28, 28, 0.35);
+  }
+
+  .kb-btn-ink:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  .kb-btn-ink:focus-visible {
+    outline: 2px solid #0d5c3e;
+    outline-offset: 2px;
+  }
+
+  .kb-btn-ink:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  /* Primary live cricket green CTA (Zomato Proceed-style thumb action) */
+  .kb-btn-turf {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 44px;
+    padding: 0.6rem 1.25rem;
+    border-radius: 10px;
+    font-size: 0.84rem;
+    font-weight: 700;
+    line-height: 1;
+    color: #ffffff;
+    background-color: #0d5c3e;
+    transition: background-color 150ms var(--ease-sushi), transform 120ms var(--ease-sushi), box-shadow 150ms var(--ease-sushi);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .kb-btn-turf:hover:not(:disabled) {
+    background-color: #106c49;
+    box-shadow: 0 8px 20px -8px rgba(13, 92, 62, 0.55);
+  }
+
+  .kb-btn-turf:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  .kb-btn-turf:focus-visible {
+    outline: 2px solid #1c1c1c;
+    outline-offset: 2px;
+  }
+
+  .kb-btn-turf:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  /* Crisp outlined neutral button */
+  .kb-btn-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 40px;
+    padding: 0.5rem 0.95rem;
+    border-radius: 10px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1;
+    color: #1c1c1c;
+    background-color: #ffffff;
+    border: 1px solid #dcdce3;
+    transition: border-color 150ms var(--ease-sushi), background-color 150ms var(--ease-sushi), transform 120ms var(--ease-sushi);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .kb-btn-outline:hover:not(:disabled) {
+    background-color: #f8f8fa;
+    border-color: #b9bcc6;
+  }
+
+  .kb-btn-outline:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  .kb-btn-outline:focus-visible {
+    outline: 2px solid #0d5c3e;
+    outline-offset: 2px;
+  }
+
+  .kb-btn-outline:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* Sushi input field */
+  .kb-field {
+    width: 100%;
+    min-height: 44px;
+    padding: 0.6rem 0.9rem;
+    border-radius: 10px;
+    font-size: 0.875rem;
+    color: #1c1c1c;
+    background-color: #f8f8fa;
+    border: 1px solid #e2e2e7;
+    transition: border-color 160ms var(--ease-sushi), background-color 160ms var(--ease-sushi), box-shadow 160ms var(--ease-sushi);
+  }
+
+  .kb-field::placeholder {
+    color: #8a8f98;
+  }
+
+  .kb-field:hover:not(:disabled) {
+    border-color: #c8cbd3;
+    background-color: #ffffff;
+  }
+
+  .kb-field:focus {
+    outline: none;
+    background-color: #ffffff;
+    border-color: #0d5c3e;
+    box-shadow: 0 0 0 3px rgba(13, 92, 62, 0.12);
+  }
+
+  .kb-field:disabled {
+    background-color: #f0f0f3;
+    color: #8a8f98;
+    cursor: not-allowed;
+  }
+}
+
+/* Sushi motion choreography */
+@keyframes kb-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes kb-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(36px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes kb-dialog {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes kb-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes kb-view-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes kb-score-tick {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+@keyframes kb-ball-in {
+  from {
+    opacity: 0;
+    transform: scale(0.65) translateX(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateX(0);
+  }
+}
+
+@keyframes kb-splash-mark {
+  0% {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes kb-splash-exit {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes kb-live-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
+}
+
+.animate-kb-dialog {
+  animation: kb-sheet-up 260ms var(--ease-sushi) both;
+}
+
+@media (min-width: 768px) {
+  .animate-kb-dialog {
+    animation: kb-dialog 220ms var(--ease-sushi) both;
+  }
+}
+
+.animate-kb-sheet {
+  animation: kb-sheet-up 260ms var(--ease-sushi) both;
+}
+
+.animate-kb-backdrop {
+  animation: kb-backdrop-in 180ms ease-out both;
+}
+
+.animate-kb-view {
+  animation: kb-view-in 240ms var(--ease-sushi) both;
+}
+
+.animate-kb-score {
+  animation: kb-score-tick 340ms var(--ease-sushi);
+}
+
+.animate-kb-ball {
+  animation: kb-ball-in 240ms var(--ease-spring) both;
+}
+
+.animate-kb-splash-mark {
+  animation: kb-splash-mark 380ms var(--ease-sushi) both;
+}
+
+.animate-kb-splash-exit {
+  animation: kb-splash-exit 260ms ease-in forwards;
+}
+
+.animate-kb-live-dot {
+  animation: kb-live-pulse 1.8s ease-in-out infinite;
+}
+
+/* Subtle scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(28, 28, 28, 0.16);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(28, 28, 28, 0.3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}

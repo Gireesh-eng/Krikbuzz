@@ -1,0 +1,1082 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Bell,
+  BellRinging,
+  Broadcast,
+  ChatCircleText,
+  ClipboardText,
+  SignIn,
+  SignOut,
+  Sparkle,
+  Trophy,
+} from '@phosphor-icons/react';
+import { AskAiView } from './components/AskAiView';
+import { AuthModal } from './components/AuthModal';
+import { ChatPanel } from './components/ChatPanel';
+import { FeedView } from './components/FeedView';
+import { PredictView } from './components/PredictView';
+import { ScoreboardHero, type ConnectionState } from './components/ScoreboardHero';
+import { ScorecardView } from './components/ScorecardView';
+import { SplashScreen } from './components/SplashScreen';
+import { api, ApiError } from './lib/api';
+import {
+  appendOptimisticMessage,
+  confirmOptimisticMessage,
+  mergeIncomingChatMessage,
+  removeOptimisticMessage,
+} from './shared/chat-sync';
+import type {
+  BallRecord,
+  ChatMessage,
+  InningsSummary,
+  LeaderboardEntry,
+  MatchContext,
+  MatchStatus,
+  PredictionRecord,
+  PublicUser,
+  WsServerEvent,
+} from './shared/types';
+
+type TabKey = 'feed' | 'scorecard' | 'predict' | 'chat' | 'ask';
+
+const MATCH_ID = 'demo';
+const OFFLINE_CACHE_KEY = 'krikbuzz_offline_match_v1';
+
+interface ToastState {
+  message: string;
+  tone: 'success' | 'error' | 'info';
+}
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<TabKey>('feed');
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+
+  // Auth JWT kept strictly in JS memory
+  const [token, setToken] = useState<string | null>(null);
+  const [user, setUser] = useState<PublicUser | null>(null);
+
+  // Match & live stream state
+  const [balls, setBalls] = useState<BallRecord[]>([]);
+  const [context, setContext] = useState<MatchContext | null>(null);
+  const [inningsSummaries, setInningsSummaries] = useState<InningsSummary[]>([]);
+  const [matchStatus, setMatchStatus] = useState<MatchStatus>('live');
+  const [currentInnings, setCurrentInnings] = useState(1);
+  const [maxOvers, setMaxOvers] = useState(5);
+  const [loopCount, setLoopCount] = useState(1);
+  const [simulatorRunning, setSimulatorRunning] = useState(true);
+
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [predictions, setPredictions] = useState<PredictionRecord[]>([]);
+
+  const [connectionState, setConnectionState] = useState<ConnectionState>('reconnecting');
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [adminBusy, setAdminBusy] = useState(false);
+  const [alertsEnabled, setAlertsEnabled] = useState(false);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [showMiniBar, setShowMiniBar] = useState(false);
+  // Visual snapshot held calm behind the sign-in modal while WebSocket keeps syncing silently
+  const [frozenView, setFrozenView] = useState<{
+    context: MatchContext | null;
+    balls: BallRecord[];
+    status: MatchStatus;
+    summaries: InningsSummary[];
+  } | null>(null);
+
+  const heroWrapRef = useRef<HTMLDivElement | null>(null);
+  const bgShellRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const el = heroWrapRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      setShowMiniBar(rect.bottom < 58);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const lastSeqRef = useRef(0);
+  const highestSeenSeqRef = useRef(0);
+  const pendingBallsRef = useRef<Array<{ ball: BallRecord; context?: MatchContext }>>([]);
+  const ballDrainTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastAppliedBallAtRef = useRef(0);
+  const wsRef = useRef<WebSocket | null>(null);
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reconnectAttemptRef = useRef(0);
+  const alertsEnabledRef = useRef(false);
+  const tokenRef = useRef<string | null>(null);
+  const accountMenuRef = useRef<HTMLDivElement | null>(null);
+  const mobileSheetRef = useRef<HTMLDivElement | null>(null);
+  const authModalOpenRef = useRef(false);
+  const accountMenuOpenRef = useRef(false);
+
+  useEffect(() => {
+    authModalOpenRef.current = authModalOpen;
+    const el = bgShellRef.current;
+    if (el) {
+      el.inert = authModalOpen;
+    }
+  }, [authModalOpen]);
+
+  useEffect(() => {
+    accountMenuOpenRef.current = accountMenuOpen;
+  }, [accountMenuOpen]);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      const inDesktop = accountMenuRef.current?.contains(target) ?? false;
+      const inMobileSheet = mobileSheetRef.current?.contains(target) ?? false;
+      if (!inDesktop && !inMobileSheet) {
+        setAccountMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAccountMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [accountMenuOpen]);
+
+  useEffect(() => {
+    alertsEnabledRef.current = alertsEnabled;
+  }, [alertsEnabled]);
+
+  useEffect(() => {
+    tokenRef.current = token;
+  }, [token]);
+
+  const showToast = useCallback((message: string, tone: ToastState['tone'] = 'info') => {
+    setToast({ message, tone });
+  }, []);
+
+  const openAuthModal = useCallback(() => {
+    setAccountMenuOpen(false);
+    setToast(null);
+    setFrozenView({
+      context,
+      balls,
+      status: matchStatus,
+      summaries: inningsSummaries,
+    });
+    setAuthModalOpen(true);
+  }, [context, balls, matchStatus, inningsSummaries]);
+
+  const closeAuthModal = useCallback(() => {
+    setAuthModalOpen(false);
+    setFrozenView(null);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // Register Service Worker for PWA offline caching & Web Push
+  useEffect(() => {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+    }
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      setAlertsEnabled(true);
+    }
+  }, []);
+
+  // Load cached offline scorecard snapshot immediately if present
+  useEffect(() => {
+    try {
+      const cached = localStorage.getItem(OFFLINE_CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached) as {
+          context?: MatchContext;
+          balls?: BallRecord[];
+          inningsSummaries?: InningsSummary[];
+        };
+        if (parsed.context) setContext(parsed.context);
+        if (Array.isArray(parsed.balls) && parsed.balls.length > 0) {
+          setBalls(parsed.balls);
+          const cachedSeq = parsed.balls[parsed.balls.length - 1].seq;
+          lastSeqRef.current = cachedSeq;
+          highestSeenSeqRef.current = cachedSeq;
+        }
+        if (Array.isArray(parsed.inningsSummaries)) {
+          setInningsSummaries(parsed.inningsSummaries);
+        }
+      }
+    } catch {
+      // Ignore corrupt cache
+    }
+  }, []);
+
+  // Persist latest scorecard snapshot for offline rendering
+  useEffect(() => {
+    if (!context) return;
+    try {
+      localStorage.setItem(
+        OFFLINE_CACHE_KEY,
+        JSON.stringify({
+          context,
+          balls: balls.slice(-40),
+          inningsSummaries,
+        })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [context, balls, inningsSummaries]);
+
+  const hydrateMatch = useCallback(async () => {
+    setLoadError(null);
+    try {
+      const [detailRes, ballsRes, chatRes, lbRes] = await Promise.all([
+        api.getMatchDetail(MATCH_ID),
+        api.getBalls(MATCH_ID, 0),
+        api.getChat(MATCH_ID, 50),
+        api.getLeaderboard(MATCH_ID),
+      ]);
+
+      setContext(detailRes.context);
+      setInningsSummaries(detailRes.inningsSummaries);
+      setMatchStatus(detailRes.match.status);
+      setCurrentInnings(detailRes.match.currentInnings);
+      setMaxOvers(detailRes.match.maxOvers);
+      setLoopCount(detailRes.match.loopCount);
+      setSimulatorRunning(detailRes.match.simulatorRunning);
+
+      if (ballDrainTimerRef.current) {
+        clearTimeout(ballDrainTimerRef.current);
+        ballDrainTimerRef.current = null;
+      }
+      pendingBallsRef.current = [];
+      setBalls(ballsRes.balls);
+      if (ballsRes.balls.length > 0) {
+        const latestSeq = ballsRes.balls[ballsRes.balls.length - 1].seq;
+        lastSeqRef.current = latestSeq;
+        highestSeenSeqRef.current = latestSeq;
+      } else {
+        lastSeqRef.current = 0;
+        highestSeenSeqRef.current = 0;
+      }
+
+      setChatMessages(chatRes.messages);
+      setLeaderboard(lbRes.leaderboard);
+      setLoading(false);
+    } catch (err) {
+      setLoading(false);
+      setLoadError(
+        err instanceof ApiError
+          ? err.message
+          : 'Unable to reach match server. Showing last cached scorecard if available.'
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    hydrateMatch();
+  }, [hydrateMatch]);
+
+  // Fetch user's predictions whenever user signs in or match updates
+  useEffect(() => {
+    if (!token || !user) {
+      setPredictions([]);
+      return;
+    }
+    api
+      .getPredictions(MATCH_ID, token)
+      .then((res) => setPredictions(res.predictions))
+      .catch(() => undefined);
+  }, [token, user, loopCount]);
+
+  // Connect WebSocket with gapless reconnect replay (?since=<lastSeq>) and smooth ball-by-ball pacing
+  useEffect(() => {
+    let unmounted = false;
+    const MIN_BALL_GAP_MS = 950;
+    const DRAIN_STEP_MS = 850;
+
+    function clearBallQueue() {
+      if (ballDrainTimerRef.current) {
+        clearTimeout(ballDrainTimerRef.current);
+        ballDrainTimerRef.current = null;
+      }
+      pendingBallsRef.current = [];
+    }
+
+    function applySingleBall(incoming: BallRecord, incomingContext?: MatchContext) {
+      if (incoming.seq <= lastSeqRef.current) return;
+      lastSeqRef.current = incoming.seq;
+      lastAppliedBallAtRef.current = Date.now();
+
+      setBalls((prev) => {
+        if (prev.some((b) => b.seq === incoming.seq)) return prev;
+        return [...prev, incoming].sort((a, b) => a.seq - b.seq);
+      });
+
+      setCurrentInnings(incoming.innings);
+      if (incomingContext) {
+        setContext(incomingContext);
+      } else {
+        setContext((prevCtx) =>
+          prevCtx ? { ...prevCtx, scoreboard: incoming.scoreboard } : prevCtx
+        );
+      }
+
+      if (incoming.isWicket) {
+        const modalBlocking = authModalOpenRef.current || accountMenuOpenRef.current;
+        if (!modalBlocking && alertsEnabledRef.current) {
+          showToast(
+            `Wicket! ${incoming.batter} out (${incoming.wicketType || 'wicket'}) b ${incoming.bowler}.`,
+            'info'
+          );
+        }
+        if (
+          !modalBlocking &&
+          alertsEnabledRef.current &&
+          typeof Notification !== 'undefined' &&
+          Notification.permission === 'granted'
+        ) {
+          try {
+            navigator.serviceWorker.ready
+              .then((reg) =>
+                reg.showNotification('Wicket Alert · Krikbuzz Live', {
+                  body: `${incoming.batter} out (${incoming.wicketType || 'out'})! ${incoming.scoreboard.battingTeam} ${incoming.scoreboard.runs}/${incoming.scoreboard.wickets} (${incoming.scoreboard.overs})`,
+                  tag: 'krikbuzz-wicket',
+                })
+              )
+              .catch(() => undefined);
+          } catch {
+            // Ignore notification display error
+          }
+        }
+      }
+    }
+
+    function scheduleDrain() {
+      if (unmounted || ballDrainTimerRef.current || pendingBallsRef.current.length === 0) return;
+      ballDrainTimerRef.current = setTimeout(() => {
+        ballDrainTimerRef.current = null;
+        if (unmounted) return;
+        const next = pendingBallsRef.current.shift();
+        if (next) {
+          applySingleBall(next.ball, next.context);
+        }
+        if (pendingBallsRef.current.length > 0) {
+          scheduleDrain();
+        }
+      }, DRAIN_STEP_MS);
+    }
+
+    function enqueueLiveBall(incoming: BallRecord, incomingContext?: MatchContext) {
+      if (incoming.seq <= highestSeenSeqRef.current) return;
+      highestSeenSeqRef.current = incoming.seq;
+
+      const elapsed = Date.now() - lastAppliedBallAtRef.current;
+      if (pendingBallsRef.current.length === 0 && elapsed >= MIN_BALL_GAP_MS) {
+        applySingleBall(incoming, incomingContext);
+        return;
+      }
+
+      pendingBallsRef.current.push({ ball: incoming, context: incomingContext });
+      pendingBallsRef.current.sort((a, b) => a.ball.seq - b.ball.seq);
+      scheduleDrain();
+    }
+
+    function connect() {
+      if (unmounted) return;
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const url = `${protocol}//${window.location.host}/ws?matchId=${MATCH_ID}&since=${Math.max(lastSeqRef.current, highestSeenSeqRef.current)}`;
+
+      setConnectionState('reconnecting');
+      const ws = new WebSocket(url);
+      wsRef.current = ws;
+      let lastMessageAt = Date.now();
+
+      const stallTimer = window.setInterval(() => {
+        if (unmounted || document.hidden) return;
+        if (pendingBallsRef.current.length > 0) return;
+        const idleMs = Date.now() - lastMessageAt;
+        if (idleMs < 12000) return;
+        // Pull any missed balls via REST and drain them smoothly ball-by-ball
+        const sinceSeq = Math.max(lastSeqRef.current, highestSeenSeqRef.current);
+        api
+          .getBalls(MATCH_ID, sinceSeq)
+          .then((res) => {
+            if (unmounted || res.balls.length === 0) return;
+            lastMessageAt = Date.now();
+            const fresh = [...res.balls].sort((a, b) => a.seq - b.seq);
+            for (const b of fresh) {
+              enqueueLiveBall(b);
+            }
+          })
+          .catch(() => undefined);
+      }, 4000);
+
+      ws.onopen = () => {
+        if (unmounted) return;
+        lastMessageAt = Date.now();
+        reconnectAttemptRef.current = 0;
+        setConnectionState('live');
+      };
+
+      ws.onmessage = (event) => {
+        if (unmounted) return;
+        lastMessageAt = Date.now();
+        let payload: WsServerEvent;
+        try {
+          payload = JSON.parse(event.data) as WsServerEvent;
+        } catch {
+          return;
+        }
+
+        if (payload.type === 'ball') {
+          enqueueLiveBall(payload.ball, payload.context);
+          return;
+        }
+
+        if (payload.type === 'commentary_update') {
+          setBalls((prev) =>
+            prev.map((b) =>
+              b.seq === payload.seq ? { ...b, commentary: payload.commentary } : b
+            )
+          );
+          return;
+        }
+
+        if (payload.type === 'chat') {
+          setChatMessages((prev) => mergeIncomingChatMessage(prev, payload.message));
+          return;
+        }
+
+        if (payload.type === 'leaderboard_update') {
+          setLeaderboard(payload.leaderboard);
+          // Refresh user's scored predictions when an over finishes
+          const currentToken = tokenRef.current;
+          if (currentToken) {
+            api
+              .getPredictions(MATCH_ID, currentToken)
+              .then((res) => setPredictions(res.predictions))
+              .catch(() => undefined);
+          }
+          return;
+        }
+
+        if (payload.type === 'innings_summary') {
+          setInningsSummaries((prev) => {
+            const filtered = prev.filter((s) => s.innings !== payload.innings);
+            return [
+              ...filtered,
+              {
+                innings: payload.innings,
+                highlights: payload.highlights,
+                createdAt: payload.createdAt,
+              },
+            ].sort((a, b) => a.innings - b.innings);
+          });
+          return;
+        }
+
+        if (payload.type === 'match_status') {
+          setMatchStatus(payload.status);
+          setSimulatorRunning(payload.simulatorRunning);
+          setContext((prev) =>
+            prev ? { ...prev, status: payload.status, resultText: payload.resultText } : prev
+          );
+          return;
+        }
+
+        if (payload.type === 'match_reset') {
+          clearBallQueue();
+          lastSeqRef.current = 0;
+          highestSeenSeqRef.current = 0;
+          setLoopCount(payload.loopCount);
+          setContext(null);
+          setBalls([]);
+          setInningsSummaries([]);
+          setChatMessages([]);
+          setLeaderboard([]);
+          setPredictions([]);
+          hydrateMatch();
+          if (!authModalOpenRef.current && !accountMenuOpenRef.current) {
+            showToast(`New match started (Match #${payload.loopCount}).`, 'info');
+          }
+        }
+      };
+
+      ws.onerror = () => {
+        ws.close();
+      };
+
+      ws.onclose = () => {
+        window.clearInterval(stallTimer);
+        if (unmounted) return;
+        const attempt = Math.min(reconnectAttemptRef.current + 1, 6);
+        reconnectAttemptRef.current = attempt;
+        setConnectionState(navigator.onLine ? 'reconnecting' : 'offline');
+        const delay = Math.min(1000 * Math.pow(1.6, attempt), 12000);
+        reconnectTimerRef.current = setTimeout(connect, delay);
+      };
+    }
+
+    connect();
+
+    const handleOnline = () => {
+      if (wsRef.current?.readyState !== WebSocket.OPEN) {
+        reconnectAttemptRef.current = 0;
+        connect();
+      }
+    };
+    const handleOffline = () => setConnectionState('offline');
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      unmounted = true;
+      clearBallQueue();
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+      wsRef.current?.close();
+    };
+  }, [hydrateMatch, showToast]);
+
+  async function handleEnableAlerts() {
+    if (alertsEnabled) {
+      setAlertsEnabled(false);
+      showToast('Wicket alerts turned off.', 'info');
+      return;
+    }
+
+    // Always enable in-app wicket alerts immediately so sandboxed iframes never break with scary errors
+    setAlertsEnabled(true);
+
+    if (typeof Notification === 'undefined') {
+      showToast('Wicket alerts on (in-app)', 'success');
+      return;
+    }
+
+    if (Notification.permission === 'granted') {
+      showToast('Wicket alerts enabled', 'success');
+      return;
+    }
+
+    if (Notification.permission === 'denied') {
+      showToast('Wicket alerts on (in-app)', 'info');
+      return;
+    }
+
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission === 'granted') {
+        showToast('Wicket push alerts enabled', 'success');
+      } else {
+        showToast('Wicket alerts on (in-app)', 'info');
+      }
+    } catch {
+      showToast('Wicket alerts on (in-app)', 'info');
+    }
+  }
+
+  async function handleAdminAction(action: 'step' | 'start' | 'stop' | 'reset') {
+    if (!token) return;
+    setAdminBusy(true);
+    try {
+      const res = await api.simulate(MATCH_ID, action, token);
+      if (typeof res.simulatorRunning === 'boolean') {
+        setSimulatorRunning(res.simulatorRunning);
+      }
+      if (action === 'step') showToast('Bowled next delivery.', 'success');
+      if (action === 'stop') showToast('Simulator paused.', 'info');
+      if (action === 'start') showToast('Simulator resumed.', 'success');
+      if (action === 'reset') showToast('Match reset requested.', 'info');
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Admin action failed.', 'error');
+    } finally {
+      setAdminBusy(false);
+    }
+  }
+
+  function handleAuthenticated(newToken: string, newUser: PublicUser) {
+    setToken(newToken);
+    setUser(newUser);
+    showToast(`Signed in as ${newUser.name}.`, 'success');
+  }
+
+  function handleSignOut() {
+    setAccountMenuOpen(false);
+    setToken(null);
+    setUser(null);
+    setPredictions([]);
+    showToast('Signed out.', 'info');
+  }
+
+  function getUserInitials(name: string): string {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'U';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }
+
+  const desktopNavItems: Array<{ key: Exclude<TabKey, 'chat'>; label: string }> = [
+    { key: 'feed', label: 'Live' },
+    { key: 'scorecard', label: 'Scorecard' },
+    { key: 'predict', label: 'Predict' },
+    { key: 'ask', label: 'Ask AI' },
+  ];
+
+  const mobileTabs: Array<{
+    key: TabKey;
+    label: string;
+    icon: React.ComponentType<{ size?: number; weight?: 'regular' | 'bold' | 'fill' | 'duotone' }>;
+  }> = [
+    { key: 'feed', label: 'Live', icon: Broadcast },
+    { key: 'scorecard', label: 'Score', icon: ClipboardText },
+    { key: 'predict', label: 'Predict', icon: Trophy },
+    { key: 'chat', label: 'Chat', icon: ChatCircleText },
+    { key: 'ask', label: 'Ask AI', icon: Sparkle },
+  ];
+
+  const displayContextRaw = authModalOpen && frozenView ? frozenView.context : context;
+  const displayStatus = authModalOpen && frozenView ? frozenView.status : matchStatus;
+  const displayBalls = authModalOpen && frozenView ? frozenView.balls : balls;
+  const displaySummaries = authModalOpen && frozenView ? frozenView.summaries : inningsSummaries;
+
+  const effectiveContext: MatchContext | null = displayContextRaw
+    ? { ...displayContextRaw, status: displayStatus }
+    : null;
+
+  return (
+    <div className="min-h-dvh bg-[#F4F4F6] text-[#1C1C1C] pb-24 lg:pb-12">
+      <SplashScreen />
+
+      <div ref={bgShellRef} aria-hidden={authModalOpen || undefined}>
+      {/* Crisp Sushi Sticky Header */}
+      <header className="sticky top-0 z-30 border-b border-[#EAEAEF] bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-6 px-4 sm:px-6">
+          <a
+            href="#top"
+            onClick={(e) => {
+              e.preventDefault();
+              setActiveTab('feed');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-[#1C1C1C] transition-opacity hover:opacity-80"
+          >
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#0D5C3E] text-white">
+              <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true">
+                <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" strokeWidth="2" />
+                <path
+                  d="M5.5 7.5c3.6 1.5 6.4 4.3 7.9 7.9M10.6 3.5c3.9 2.2 7.1 5.4 9.3 9.3"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeDasharray="2 1.8"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </span>
+            <span className="font-display text-[17px] font-extrabold tracking-[-0.03em]">
+              Krikbuzz
+            </span>
+          </a>
+
+          <nav
+            aria-label="Primary navigation"
+            className="hidden items-center gap-1 rounded-full bg-[#F4F4F6] p-1 lg:flex"
+          >
+            {desktopNavItems.map((item) => {
+              const active = activeTab === item.key || (activeTab === 'chat' && item.key === 'feed');
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setActiveTab(item.key)}
+                  className={`min-h-[34px] rounded-full px-4 text-[13px] font-bold transition-all whitespace-nowrap shrink-0 active:scale-95 ${
+                    active
+                      ? 'bg-white text-[#1C1C1C] shadow-[0_2px_6px_rgba(28,28,28,0.08)]'
+                      : 'text-[#5E636E] hover:text-[#1C1C1C]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="flex shrink-0 items-center">
+            {user ? (
+              <div className="relative" ref={accountMenuRef}>
+                {/* Sleek avatar-only trigger */}
+                <button
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-expanded={accountMenuOpen}
+                  aria-label={`Account menu for ${user.name}`}
+                  title={user.name}
+                  onClick={() => setAccountMenuOpen((prev) => !prev)}
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0B1F17] font-mono text-[11px] font-bold tracking-wide text-[#74E0A8] transition-all hover:bg-[#143729] active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] focus-visible:ring-offset-2"
+                >
+                  {getUserInitials(user.name)}
+                </button>
+
+                {/* Desktop Popover Menu */}
+                {accountMenuOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Account menu"
+                    className="kb-menu absolute right-0 top-full z-40 mt-2 hidden w-60 p-1.5 md:block"
+                  >
+                    <div className="border-b border-[#F0F0F3] px-3 py-2.5">
+                      <div className="truncate text-sm font-extrabold text-[#1C1C1C]">
+                        {user.name}
+                      </div>
+                      <div className="mt-0.5 truncate font-mono text-[11px] text-[#696969]">
+                        {user.email}
+                      </div>
+                      <div className="mt-1 inline-flex rounded-full bg-[#EFF8F3] px-2 py-0.5 text-[10px] font-bold text-[#0D5C3E]">
+                        {user.role === 'admin' ? 'Administrator' : 'Fan account'}
+                      </div>
+                    </div>
+
+                    <div className="py-1">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          setActiveTab('predict');
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#1C1C1C] transition-colors hover:bg-[#F4F4F6]"
+                      >
+                        <Trophy size={15} weight="duotone" className="text-[#B45309]" />
+                        My predictions
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          handleEnableAlerts();
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#1C1C1C] transition-colors hover:bg-[#F4F4F6]"
+                      >
+                        {alertsEnabled ? (
+                          <BellRinging size={15} weight="fill" className="text-[#0D5C3E]" />
+                        ) : (
+                          <Bell size={15} weight="regular" className="text-[#696969]" />
+                        )}
+                        {alertsEnabled ? 'Wicket alerts on' : 'Enable wicket alerts'}
+                      </button>
+                    </div>
+
+                    <div className="border-t border-[#F0F0F3] pt-1">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleSignOut}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-bold text-[#E23744] transition-colors hover:bg-[#FFF1F2]"
+                      >
+                        <SignOut size={15} weight="bold" />
+                        Sign out
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={openAuthModal}
+                className="kb-btn-ink min-h-[36px] rounded-full px-4 text-xs"
+              >
+                <SignIn size={14} weight="bold" />
+                Sign in
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Sticky Mini Live Score Anchor Bar when scrolled past hero */}
+        {showMiniBar && effectiveContext?.scoreboard && (
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            className="animate-kb-view flex w-full items-center justify-between border-t border-[#F0F0F3] bg-[#0B1F17] px-4 py-2 text-xs text-white sm:px-6"
+          >
+            <div className="mx-auto flex w-full max-w-7xl items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#E23744] animate-kb-live-dot" aria-hidden="true" />
+                <span className="font-display font-bold">{effectiveContext.scoreboard.battingTeam}</span>
+                <span className="font-mono font-bold tabular-nums text-[#74E0A8]">
+                  {effectiveContext.scoreboard.runs}/{effectiveContext.scoreboard.wickets}
+                </span>
+                <span className="font-mono text-[#B8C7BF]">({effectiveContext.scoreboard.overs})</span>
+              </div>
+              <span className="text-[11px] font-semibold text-[#C7D4CD]">Top ↑</span>
+            </div>
+          </button>
+        )}
+      </header>
+
+      {/* Main Content Scaffolding */}
+      <main id="top" className="mx-auto max-w-7xl space-y-5 px-4 pt-4 sm:px-6 sm:pt-5">
+        {loadError && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F5D0A9] bg-[#FFF8EB] px-4 py-3 text-sm text-[#7C3A06]"
+          >
+            <span className="min-w-0 flex-1 break-words">{loadError}</span>
+            <button
+              type="button"
+              onClick={hydrateMatch}
+              className="kb-btn-ink min-h-[34px] rounded-full px-4 text-xs"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
+        <div ref={heroWrapRef}>
+          <ScoreboardHero
+            context={effectiveContext}
+            connectionState={connectionState}
+            simulatorRunning={simulatorRunning}
+            loopCount={loopCount}
+            recentBalls={displayBalls}
+            user={user}
+            alertsEnabled={alertsEnabled}
+            onEnableAlerts={handleEnableAlerts}
+            onAdminAction={handleAdminAction}
+            adminBusy={adminBusy}
+            paused={authModalOpen}
+          />
+        </div>
+
+        {/* Desktop 2-column broadcast layout + mobile single-tab flow */}
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+          <div className="lg:col-span-8">
+            {activeTab === 'feed' && (
+              <FeedView
+                balls={displayBalls}
+                inningsSummaries={displaySummaries}
+                loading={loading}
+              />
+            )}
+            {activeTab === 'scorecard' && (
+              <ScorecardView
+                context={effectiveContext}
+                allBalls={displayBalls}
+                currentInnings={currentInnings}
+                maxOvers={maxOvers}
+              />
+            )}
+            {activeTab === 'predict' && (
+              <PredictView
+                matchId={MATCH_ID}
+                currentInnings={currentInnings}
+                maxOvers={maxOvers}
+                balls={displayBalls}
+                user={user}
+                token={token}
+                predictions={predictions}
+                leaderboard={leaderboard}
+                onRequireAuth={openAuthModal}
+                onPredictionCreated={(pred) =>
+                  setPredictions((prev) => [...prev, pred])
+                }
+                onToast={(msg, tone) => showToast(msg, tone)}
+              />
+            )}
+            {activeTab === 'ask' && (
+              <AskAiView key={loopCount} matchId={MATCH_ID} context={effectiveContext} />
+            )}
+            {activeTab === 'chat' && (
+              <>
+                <div className="lg:hidden">
+                  <ChatPanel
+                    matchId={MATCH_ID}
+                    messages={chatMessages}
+                    user={user}
+                    token={token}
+                    onRequireAuth={openAuthModal}
+                    onOptimisticMessage={(msg) =>
+                      setChatMessages((prev) => appendOptimisticMessage(prev, msg))
+                    }
+                    onMessageConfirmed={(tempId, serverMsg) =>
+                      setChatMessages((prev) => confirmOptimisticMessage(prev, tempId, serverMsg))
+                    }
+                    onMessageFailed={(tempId) =>
+                      setChatMessages((prev) => removeOptimisticMessage(prev, tempId))
+                    }
+                    compact
+                  />
+                </div>
+                <div className="hidden lg:block">
+                  <FeedView
+                    balls={displayBalls}
+                    inningsSummaries={displaySummaries}
+                    loading={loading}
+                  />
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Persistent Desktop Live Match Chat Rail */}
+          <aside className="hidden lg:sticky lg:top-[108px] lg:col-span-4 lg:block">
+            <ChatPanel
+              matchId={MATCH_ID}
+              messages={chatMessages}
+              user={user}
+              token={token}
+              onRequireAuth={openAuthModal}
+              onOptimisticMessage={(msg) =>
+                setChatMessages((prev) => appendOptimisticMessage(prev, msg))
+              }
+              onMessageConfirmed={(tempId, serverMsg) =>
+                setChatMessages((prev) => confirmOptimisticMessage(prev, tempId, serverMsg))
+              }
+              onMessageFailed={(tempId) =>
+                setChatMessages((prev) => removeOptimisticMessage(prev, tempId))
+              }
+            />
+          </aside>
+        </div>
+      </main>
+
+      {/* Mobile Floating Sushi Bottom Tab Bar */}
+      <nav
+        aria-label="Mobile navigation"
+        className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 border-t border-[#E8E8EC] bg-white/[0.96] pb-safe shadow-[0_-4px_24px_-8px_rgba(28,28,28,0.1)] backdrop-blur-md lg:hidden"
+      >
+        {mobileTabs.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setActiveTab(tab.key)}
+              aria-current={active ? 'page' : undefined}
+              className={`relative flex min-h-[58px] flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-all active:scale-95 ${
+                active ? 'text-[#0D5C3E]' : 'text-[#8A8F98] hover:text-[#1C1C1C]'
+              }`}
+            >
+              <span
+                className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
+                  active ? 'bg-[#EFF8F3]' : ''
+                }`}
+              >
+                <Icon size={20} weight={active ? 'fill' : 'regular'} />
+              </span>
+              <span className="whitespace-nowrap">{tab.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+      </div>
+
+      {/* Mobile Bottom Sheet Account Menu — mounted at root outside backdrop-blur header */}
+      {user && accountMenuOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Account menu"
+          className="animate-kb-backdrop fixed inset-0 z-[60] flex items-end bg-black/55 md:hidden"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setAccountMenuOpen(false);
+          }}
+        >
+          <div
+            ref={mobileSheetRef}
+            className="animate-kb-sheet w-full rounded-t-[24px] bg-white px-5 pb-safe pt-3 shadow-2xl"
+          >
+            <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-[#D8DADF]" aria-hidden="true" />
+            <div className="flex items-center gap-3 border-b border-[#F0F0F3] pb-4">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#0B1F17] font-mono text-sm font-bold text-[#74E0A8]">
+                {getUserInitials(user.name)}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-base font-extrabold text-[#1C1C1C]">{user.name}</div>
+                <div className="truncate text-xs text-[#696969]">{user.email}</div>
+                <div className="mt-1 inline-flex rounded-full bg-[#EFF8F3] px-2 py-0.5 text-[10px] font-bold text-[#0D5C3E]">
+                  {user.role === 'admin' ? 'Administrator' : 'Fan account'}
+                </div>
+              </div>
+            </div>
+            <div className="space-y-1 py-2 pb-5">
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountMenuOpen(false);
+                  setActiveTab('predict');
+                }}
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold text-[#1C1C1C] active:bg-[#F4F4F6]"
+              >
+                <Trophy size={18} weight="duotone" className="text-[#B45309]" />
+                My predictions
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountMenuOpen(false);
+                  handleEnableAlerts();
+                }}
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold text-[#1C1C1C] active:bg-[#F4F4F6]"
+              >
+                {alertsEnabled ? (
+                  <BellRinging size={18} weight="fill" className="text-[#0D5C3E]" />
+                ) : (
+                  <Bell size={18} weight="regular" className="text-[#696969]" />
+                )}
+                {alertsEnabled ? 'Wicket alerts on' : 'Enable wicket alerts'}
+              </button>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold text-[#E23744] active:bg-[#FFF1F2]"
+              >
+                <SignOut size={18} weight="bold" />
+                Sign out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Auth Modal / Bottom Sheet */}
+      <AuthModal
+        open={authModalOpen}
+        onClose={closeAuthModal}
+        onAuthenticated={handleAuthenticated}
+      />
+
+      {/* Sushi Toast Notification — strictly suppressed while blocking auth dialog or account sheet is open */}
+      {toast && !authModalOpen && !accountMenuOpen && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`animate-kb-dialog fixed bottom-[88px] left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full px-4 py-2.5 text-center text-xs font-bold text-white shadow-xl lg:bottom-6 lg:left-auto lg:right-6 lg:translate-x-0 ${
+            toast.tone === 'success'
+              ? 'bg-[#0D5C3E]'
+              : toast.tone === 'error'
+              ? 'bg-[#E23744]'
+              : 'bg-[#1C1C1C]'
+          }`}
+        >
+          {toast.message}
+        </div>
+      )}
+    </div>
+  );
+}
