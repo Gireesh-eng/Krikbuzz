@@ -1,0 +1,423 @@
+import React, { useMemo, useState } from 'react';
+import { CalendarBlank, CheckCircle, Crown, Trophy } from '@phosphor-icons/react';
+import { formatOvers } from '../shared/cricket';
+import { getTeamShort } from '../shared/teams';
+import {
+  getTrophyCounts,
+  type TournamentStanding,
+  type TournamentState,
+} from '../shared/tournament';
+
+interface TournamentViewProps {
+  tournament: TournamentState | null;
+}
+
+type FixtureFilter = 'all' | 'A' | 'B' | 'knockout';
+
+function GroupTable({
+  title,
+  rows,
+}: {
+  title: string;
+  rows: TournamentStanding[];
+}) {
+  return (
+    <section className="kb-sheet overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/12 px-4 py-3 sm:px-5">
+        <h3 className="font-display text-sm font-extrabold text-[#1C1C1C]">{title}</h3>
+        <span className="text-[11px] font-medium text-[#696969]">Top 2 qualify</span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="bg-[#F8F8FA] text-[10px] font-bold uppercase tracking-wider text-[#696969]">
+              <th className="px-4 py-2 sm:px-5">Team</th>
+              <th className="px-2 py-2 text-right">P</th>
+              <th className="px-2 py-2 text-right">W</th>
+              <th className="px-2 py-2 text-right">L</th>
+              <th className="px-2 py-2 text-right">NRR</th>
+              <th className="px-2 py-2 text-right">Pts</th>
+              <th className="px-4 py-2 text-right sm:px-5">Form</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, index) => {
+              const isCutoff = index === 1;
+              return (
+                <tr
+                  key={row.team}
+                  className={`${
+                    isCutoff
+                      ? 'border-b-2 border-dashed border-[#0D5C3E]/55'
+                      : 'border-b border-black/10'
+                  } ${row.qualified ? 'bg-[#EFF8F3]/60' : 'hover:bg-[#FAFAFC]'}`}
+                >
+                  <td className="px-4 py-2.5 sm:px-5">
+                    <div className="flex items-center gap-2">
+                      <span className="w-4 font-mono text-[11px] font-bold tabular-nums text-[#696969]">
+                        {index + 1}
+                      </span>
+                      <span className="text-[13px] font-bold text-[#1C1C1C]">{row.team}</span>
+                      {row.qualified && (
+                        <span className="rounded bg-[#0D5C3E]/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#0D5C3E]">
+                          Q
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                  <td className="px-2 py-2.5 text-right font-mono text-xs tabular-nums text-[#5E636E]">
+                    {row.played}
+                  </td>
+                  <td className="px-2 py-2.5 text-right font-mono text-xs font-bold tabular-nums text-[#0D5C3E]">
+                    {row.won}
+                  </td>
+                  <td className="px-2 py-2.5 text-right font-mono text-xs tabular-nums text-[#5E636E]">
+                    {row.lost}
+                  </td>
+                  <td className="px-2 py-2.5 text-right font-mono text-xs tabular-nums text-[#3F434A]">
+                    {row.nrr >= 0 ? `+${row.nrr.toFixed(2)}` : row.nrr.toFixed(2)}
+                  </td>
+                  <td className="px-2 py-2.5 text-right font-mono text-[13px] font-extrabold tabular-nums text-[#1C1C1C]">
+                    {row.points}
+                  </td>
+                  <td className="px-4 py-2.5 text-right sm:px-5">
+                    {row.form.length === 0 ? (
+                      <span className="font-mono text-[11px] text-[#8C929C]">-</span>
+                    ) : (
+                      <div className="inline-flex items-center gap-1">
+                        {row.form.slice(-5).map((res, idx) => (
+                          <span
+                            key={`${row.team}-f-${idx}`}
+                            className={`inline-flex h-5 w-5 items-center justify-center rounded font-mono text-[10px] font-bold ${
+                              res === 'W'
+                                ? 'bg-[#0D5C3E] text-white'
+                                : res === 'L'
+                                ? 'bg-[#E23744] text-white'
+                                : 'bg-[#F59E0B] text-[#1C1C1C]'
+                            }`}
+                          >
+                            {res}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+export function TournamentView({ tournament }: TournamentViewProps) {
+  const [stageFilter, setStageFilter] = useState<FixtureFilter>('all');
+
+  const filteredFixtures = useMemo(() => {
+    if (!tournament) return [];
+    if (stageFilter === 'all') return tournament.fixtures;
+    if (stageFilter === 'knockout') {
+      return tournament.fixtures.filter((f) => f.stage === 'semis' || f.stage === 'final');
+    }
+    return tournament.fixtures.filter((f) => f.stage === 'group' && f.group === stageFilter);
+  }, [tournament, stageFilter]);
+
+  if (!tournament) {
+    return (
+      <div role="status" aria-label="Loading tournament" className="kb-sheet p-5">
+        <div className="h-5 w-48 animate-pulse rounded-lg bg-[#ECECEF]" />
+        <div className="mt-4 space-y-2.5">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-12 animate-pulse rounded-lg bg-[#F4F4F6]" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  const completedCount = tournament.fixtures.filter((f) => f.status === 'completed').length;
+  const trophyCounts = getTrophyCounts(tournament.pastChampions);
+  const sf1 = tournament.fixtures.find((f) => f.stage === 'semis' && f.order === 7);
+  const sf2 = tournament.fixtures.find((f) => f.stage === 'semis' && f.order === 8);
+  const finalFix = tournament.fixtures.find((f) => f.stage === 'final');
+
+  const stageSteps = [
+    {
+      key: 'group',
+      label: 'Group Stage',
+      state:
+        tournament.stage === 'group'
+          ? 'live'
+          : 'done',
+    },
+    {
+      key: 'semis',
+      label: 'Semi-Finals',
+      state:
+        tournament.stage === 'semis'
+          ? 'live'
+          : tournament.stage === 'final' || tournament.stage === 'completed'
+          ? 'done'
+          : 'next',
+    },
+    {
+      key: 'final',
+      label: 'Final',
+      state:
+        tournament.stage === 'final'
+          ? 'live'
+          : tournament.stage === 'completed'
+          ? 'done'
+          : 'next',
+    },
+  ] as const;
+
+  return (
+    <div className="animate-kb-view space-y-4">
+      {/* Header & Live Stage Stepper */}
+      <section className="kb-sheet p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Trophy size={18} weight="duotone" className="text-[#0D5C3E]" aria-hidden="true" />
+            <h3 className="font-display text-sm font-extrabold text-[#1C1C1C]">
+              {tournament.name}, Season {tournament.season}
+            </h3>
+          </div>
+          <span className="rounded-full bg-[#EFF8F3] px-2.5 py-1 font-mono text-[11px] font-bold tabular-nums text-[#0D5C3E]">
+            {completedCount}/{tournament.fixtures.length} played
+          </span>
+        </div>
+
+        <ol className="mt-4 grid grid-cols-3 gap-2" aria-label="Tournament stages">
+          {stageSteps.map((stage) => {
+            const isDone = stage.state === 'done';
+            const isLive = stage.state === 'live';
+            const shortLabel =
+              stage.key === 'group' ? 'Groups' : stage.key === 'semis' ? 'Semis' : 'Final';
+            return (
+              <li
+                key={stage.key}
+                className={`min-w-0 rounded-xl border px-2 py-2.5 text-center sm:px-3 ${
+                  isLive
+                    ? 'border-[#0D5C3E] bg-[#0B1F17] text-white'
+                    : isDone
+                    ? 'border-[#BBF7D0] bg-[#EFF8F3] text-[#0D5C3E]'
+                    : 'border-black/12 bg-[#F8F8FA] text-[#696969]'
+                }`}
+              >
+                <div className="flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-wider">
+                  {isDone && <CheckCircle size={11} weight="fill" aria-hidden="true" />}
+                  {isLive && (
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#E23744] animate-kb-live-dot" aria-hidden="true" />
+                  )}
+                  {isDone ? 'Done' : isLive ? 'Live' : 'Next'}
+                </div>
+                <div className="mt-1 whitespace-nowrap text-[11px] font-extrabold sm:text-xs">
+                  <span className="sm:hidden">{shortLabel}</span>
+                  <span className="hidden sm:inline">{stage.label}</span>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+
+        {tournament.champion && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#FCD34D] bg-[#FFFBEB] px-4 py-3 text-[#92400E]">
+            <div className="flex items-center gap-2.5">
+              <Crown size={20} weight="fill" className="text-[#D97706]" aria-hidden="true" />
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider">
+                  Season {tournament.season} Champion
+                </div>
+                <div className="text-sm font-extrabold text-[#1C1C1C]">
+                  {tournament.champion} lifted the trophy
+                </div>
+              </div>
+            </div>
+            <span className="text-xs font-semibold">Next season starts soon</span>
+          </div>
+        )}
+      </section>
+
+      {/* Group A & Group B Points Tables */}
+      <div className="grid grid-cols-1 gap-4">
+        <GroupTable title="Group A Points Table" rows={tournament.groupAStandings} />
+        <GroupTable title="Group B Points Table" rows={tournament.groupBStandings} />
+      </div>
+
+      {/* Knockout Bracket */}
+      <section className="kb-sheet p-4 sm:p-5">
+        <h3 className="font-display text-sm font-extrabold text-[#1C1C1C]">Knockout Bracket</h3>
+        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          {[sf1, sf2, finalFix].filter(Boolean).map((fix) => {
+            if (!fix) return null;
+            const isFinal = fix.stage === 'final';
+            return (
+              <div
+                key={fix.id}
+                className={`rounded-xl border p-3 ${
+                  fix.status === 'live'
+                    ? 'border-[#0D5C3E] bg-[#EFF8F3]'
+                    : isFinal
+                    ? 'border-[#FDE68A] bg-[#FFFBEB]'
+                    : 'border-black/12 bg-[#F8F8FA]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-[#696969]">
+                  <span>{fix.stageLabel}</span>
+                  {fix.status === 'live' && (
+                    <span className="rounded bg-[#E23744] px-1.5 py-0.5 text-[9px] text-white">
+                      Live
+                    </span>
+                  )}
+                </div>
+                <div className="mt-2 space-y-1 text-xs font-extrabold text-[#1C1C1C]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>{fix.teamA ?? fix.placeholderA}</span>
+                    {fix.result && (
+                      <span className="font-mono text-[11px] font-semibold text-[#5E636E]">
+                        {fix.result.teamARuns}/{fix.result.teamAWickets}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span>{fix.teamB ?? fix.placeholderB}</span>
+                    {fix.result && (
+                      <span className="font-mono text-[11px] font-semibold text-[#5E636E]">
+                        {fix.result.teamBRuns}/{fix.result.teamBWickets}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="mt-2 text-[11px] font-medium text-[#0D5C3E]">
+                  {fix.result ? fix.result.summary : fix.venue}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Past Champions Hall */}
+      {tournament.pastChampions.length > 0 && (
+        <section className="kb-sheet p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-display text-sm font-extrabold text-[#1C1C1C]">Past Champions</h3>
+            <div className="flex flex-wrap gap-1.5">
+              {Object.entries(trophyCounts).map(([team, count]) => (
+                <span
+                  key={team}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-bold text-[#92400E]"
+                >
+                  <Crown size={11} weight="fill" aria-hidden="true" />
+                  {team} {count}
+                </span>
+              ))}
+            </div>
+          </div>
+          <ul className="mt-2.5 divide-y divide-black/10 text-xs">
+            {tournament.pastChampions.slice(0, 6).map((item) => (
+              <li
+                key={`champ-s${item.season}`}
+                className="flex flex-wrap items-center justify-between gap-2 py-2"
+              >
+                <span className="font-bold text-[#1C1C1C]">
+                  Season {item.season}: {item.champion}
+                </span>
+                <span className="text-[#696969]">
+                  beat {item.runnerUp} ({item.summary})
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* Fixtures & Results */}
+      <section className="kb-sheet overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/12 px-4 py-3.5 sm:px-5">
+          <div className="flex items-center gap-2">
+            <CalendarBlank size={16} weight="duotone" className="text-[#0D5C3E]" aria-hidden="true" />
+            <h3 className="font-display text-sm font-extrabold text-[#1C1C1C]">
+              Fixtures & Results
+            </h3>
+          </div>
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filter fixtures">
+            {(
+              [
+                { key: 'all', label: 'All' },
+                { key: 'A', label: 'Group A' },
+                { key: 'B', label: 'Group B' },
+                { key: 'knockout', label: 'Knockouts' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                aria-pressed={stageFilter === opt.key}
+                onClick={() => setStageFilter(opt.key)}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                  stageFilter === opt.key
+                    ? 'bg-[#0B1F17] text-white'
+                    : 'bg-[#F4F4F6] text-[#5E636E] hover:text-[#1C1C1C]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <ul className="divide-y divide-black/10">
+          {filteredFixtures.map((fix) => (
+            <li
+              key={fix.id}
+              className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5 ${
+                fix.status === 'live' ? 'bg-[#EFF8F3]' : 'hover:bg-[#FAFAFC]'
+              }`}
+            >
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#696969]">
+                    {fix.stageLabel}
+                  </span>
+                  <span className="text-[11px] text-[#696969]">{fix.venue}</span>
+                  {fix.status === 'live' && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#E23744] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
+                      <span className="h-1.5 w-1.5 rounded-full bg-white animate-kb-live-dot" aria-hidden="true" />
+                      Live
+                    </span>
+                  )}
+                </div>
+                <div className="mt-1 text-[13px] font-extrabold text-[#1C1C1C]">
+                  {fix.teamA ?? fix.placeholderA} vs {fix.teamB ?? fix.placeholderB}
+                </div>
+                {fix.result && (
+                  <div className="mt-0.5 font-mono text-[11px] text-[#5E636E]">
+                    {getTeamShort(fix.result.teamA)} {fix.result.teamARuns}/{fix.result.teamAWickets} (
+                    {formatOvers(fix.result.teamALegalBalls)}), {getTeamShort(fix.result.teamB)}{' '}
+                    {fix.result.teamBRuns}/{fix.result.teamBWickets} (
+                    {formatOvers(fix.result.teamBLegalBalls)})
+                  </div>
+                )}
+              </div>
+              <span
+                className={`text-xs font-semibold ${
+                  fix.status === 'live'
+                    ? 'text-[#0D5C3E]'
+                    : fix.status === 'completed'
+                    ? 'text-[#3F434A]'
+                    : 'text-[#696969]'
+                }`}
+              >
+                {fix.result ? fix.result.summary : fix.status === 'live' ? 'In progress' : 'Upcoming'}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}

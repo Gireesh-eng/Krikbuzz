@@ -13,14 +13,16 @@ import {
   MATCH_RESET_PAUSE_MS,
   SIMULATOR_INTERVAL_MS,
 } from './config';
+import { getTeamBowlers, getTeamSquadNames, type TeamName } from '../src/shared/teams';
+import {
+  advanceTournamentFixture,
+  formatMatchTitle,
+  getCurrentFixture,
+  recordFixtureResult,
+  resolveMatchResultFromBalls,
+} from '../src/shared/tournament';
 import { getDb } from './db';
 import { pubsub } from './pubsub';
-import {
-  TEAM_A_BOWLERS,
-  TEAM_A_SQUAD,
-  TEAM_B_BOWLERS,
-  TEAM_B_SQUAD,
-} from './store';
 
 interface DeliveryOutcome {
   isLegal: boolean;
@@ -58,6 +60,7 @@ class MatchSimulator {
   private nextTickTimer: NodeJS.Timeout | null = null;
   private resetTimer: NodeJS.Timeout | null = null;
   private stepping = false;
+  private resetting = false;
 
   private scheduleNext(matchId: string, delayMs = SIMULATOR_INTERVAL_MS): void {
     if (this.nextTickTimer) clearTimeout(this.nextTickTimer);
@@ -66,7 +69,7 @@ class MatchSimulator {
       this.nextTickTimer = null;
       if (!getDb().isSimulatorRunning()) return;
       const startedAt = Date.now();
-      this.step(matchId)
+      this.autoTick(matchId)
         .catch((err) => {
           console.error('[simulator] step error:', err instanceof Error ? err.message : String(err));
         })
@@ -79,6 +82,13 @@ class MatchSimulator {
           }
         });
     }, delayMs);
+  }
+
+  private async autoTick(matchId: string): Promise<void> {
+    if (this.resetting) return;
+    const isLeader = await pubsub.acquireSimulatorLeadership(matchId, 15_000);
+    if (!isLeader) return;
+    await this.step(matchId);
   }
 
   start(matchId = 'demo'): void {
@@ -104,32 +114,81 @@ class MatchSimulator {
   async boot(): Promise<void> {
     if (!ENABLE_SIMULATOR) return;
     const db = getDb();
-    const match = await db.getMatch('demo');
-    if (match?.status === 'completed') {
-      console.log('[simulator] demo match was left completed before restart — resetting to start a fresh match.');
-      await this.reset('demo');
-    }
-    const balls = await db.getAllBallsForMatch('demo');
-    if (balls.length === 0) {
-      for (let i = 0; i < 4; i++) {
-        await this.emitSingleBall('demo', { skipAsyncLlm: true });
+    const isLeader = await pubsub.acquireSimulatorLeadership('demo', 15_000);
+    if (isLeader) {
+      const match = await db.getMatch('demo');
+      if (match?.status === 'completed') {
+        console.log('[simulator] demo match was left completed before restart — resetting to start a fresh match.');
+        await this.reset('demo', { onlyIfCompleted: true });
       }
+      const balls = await db.getAllBallsForMatch('demo');
+      if (balls.length === 0) {
+        for (let i = 0; i < 4; i++) {
+          await this.emitSingleBall('demo', { skipAsyncLlm: true });
+        }
+      }
+    } else {
+      console.log('[simulator] Another instance already holds demo match leadership — standing by.');
     }
     this.start('demo');
   }
 
-  async reset(matchId = 'demo'): Promise<void> {
-    if (this.resetTimer) {
-      clearTimeout(this.resetTimer);
-      this.resetTimer = null;
+  async reset(matchId = 'demo', opts?: { onlyIfCompleted?: boolean; advanceFixture?: boolean }): Promise<boolean> {
+    if (this.resetting) return false;
+    this.resetting = true;
+    try {
+      if (this.resetTimer) {
+        clearTimeout(this.resetTimer);
+        this.resetTimer = null;
+      }
+      const db = getDb();
+      let rotateOpts: { title?: string; teamA?: string; teamB?: string } = {};
+      let updatedTournament = null;
+
+      if (matchId === 'demo' && (opts?.advanceFixture ?? opts?.onlyIfCompleted)) {
+        const currentMatch = await db.getMatch(matchId);
+        if (opts?.onlyIfCompleted && currentMatch?.status !== 'completed') {
+          return false;
+        }
+        const currentTournament = await db.getTournament();
+        const advanced = advanceTournamentFixture(currentTournament);
+        updatedTournament = await db.saveTournament(advanced.state);
+        const nextFix = advanced.fixture;
+        if (nextFix.teamA && nextFix.teamB) {
+          rotateOpts = {
+            title: formatMatchTitle(updatedTournament, nextFix),
+            teamA: nextFix.teamA,
+            teamB: nextFix.teamB,
+          };
+        }
+      }
+
+      const { match: updated, didReset } = await db.resetMatch(matchId, {
+        onlyIfCompleted: opts?.onlyIfCompleted,
+        ...rotateOpts,
+      });
+      if (!didReset) return false;
+
+      if (updatedTournament) {
+        pubsub.publish(matchId, {
+          type: 'tournament_update',
+          matchId,
+          tournament: updatedTournament,
+        });
+      }
+      pubsub.publish(matchId, {
+        type: 'match_reset',
+        matchId,
+        loopCount: updated.loopCount,
+        title: updated.title,
+        teamA: updated.teamA,
+        teamB: updated.teamB,
+      });
+      await this.broadcastStatus(matchId);
+      return true;
+    } finally {
+      this.resetting = false;
     }
-    const updated = await getDb().resetMatch(matchId);
-    pubsub.publish(matchId, {
-      type: 'match_reset',
-      matchId,
-      loopCount: updated.loopCount,
-    });
-    await this.broadcastStatus(matchId);
   }
 
   private async broadcastStatus(matchId: string): Promise<void> {
@@ -166,22 +225,29 @@ class MatchSimulator {
         this.resetTimer = setTimeout(() => {
           this.resetTimer = null;
           if (getDb().isSimulatorRunning()) {
-            this.reset(matchId).catch((err) => {
-              console.error('[simulator] reset error:', err instanceof Error ? err.message : String(err));
-            });
+            pubsub.acquireSimulatorLeadership(matchId, 15_000)
+              .then((leader) => (leader ? this.reset(matchId, { onlyIfCompleted: true }) : false))
+              .catch((err) => {
+                console.error('[simulator] reset error:', err instanceof Error ? err.message : String(err));
+              });
           }
         }, MATCH_RESET_PAUSE_MS);
       }
       return null;
     }
 
+    const teamASquad = getTeamSquadNames(match.teamA);
+    const teamBSquad = getTeamSquadNames(match.teamB);
+    const teamABowlers = getTeamBowlers(match.teamA);
+    const teamBBowlers = getTeamBowlers(match.teamB);
+
     if (match.status === 'innings_break') {
       await db.updateMatch(matchId, {
         status: 'live',
         currentInnings: 2,
-        striker: TEAM_B_SQUAD[0],
-        nonStriker: TEAM_B_SQUAD[1],
-        bowler: TEAM_A_BOWLERS[0],
+        striker: teamBSquad[0],
+        nonStriker: teamBSquad[1],
+        bowler: teamABowlers[0],
         nextBatterIdx: 2,
         lastBowlerIdx: 0,
       });
@@ -197,8 +263,8 @@ class MatchSimulator {
     const over = Math.floor(legalBallsSoFar / 6) + 1;
     const ballInOver = (legalBallsSoFar % 6) + 1;
 
-    const battingSquad = match.currentInnings === 1 ? TEAM_A_SQUAD : TEAM_B_SQUAD;
-    const bowlingOrder = match.currentInnings === 1 ? TEAM_B_BOWLERS : TEAM_A_BOWLERS;
+    const battingSquad = match.currentInnings === 1 ? teamASquad : teamBSquad;
+    const bowlingOrder = match.currentInnings === 1 ? teamBBowlers : teamABowlers;
 
     const batter = match.striker || battingSquad[0];
     const nonStriker = match.nonStriker || battingSquad[1];
@@ -381,12 +447,41 @@ class MatchSimulator {
         await this.broadcastStatus(matchId);
       } else {
         await db.updateMatch(matchId, { status: 'completed' });
+        if (matchId === 'demo') {
+          try {
+            const tState = await db.getTournament();
+            const currentFix = getCurrentFixture(tState);
+            if (currentFix.status !== 'completed') {
+              const tResult = resolveMatchResultFromBalls({
+                balls: nextAllBalls,
+                teamA: match.teamA as TeamName,
+                teamB: match.teamB as TeamName,
+                maxOvers: match.maxOvers,
+                isKnockout: currentFix.stage === 'semis' || currentFix.stage === 'final',
+              });
+              const updatedTournament = await db.saveTournament(
+                recordFixtureResult(tState, tResult, nextAllBalls)
+              );
+              pubsub.publish(matchId, {
+                type: 'tournament_update',
+                matchId,
+                tournament: updatedTournament,
+              });
+            }
+          } catch (err) {
+            console.error('[simulator] tournament update error:', err instanceof Error ? err.message : String(err));
+          }
+        }
         await this.broadcastStatus(matchId);
         if (this.resetTimer) clearTimeout(this.resetTimer);
         this.resetTimer = setTimeout(() => {
           this.resetTimer = null;
           if (getDb().isSimulatorRunning()) {
-            this.reset(matchId).catch(() => undefined);
+            pubsub.acquireSimulatorLeadership(matchId, 15_000)
+              .then((leader) =>
+                leader ? this.reset(matchId, { onlyIfCompleted: true, advanceFixture: true }) : false
+              )
+              .catch(() => undefined);
           }
         }, MATCH_RESET_PAUSE_MS);
       }

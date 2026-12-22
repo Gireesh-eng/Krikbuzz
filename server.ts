@@ -257,6 +257,16 @@ async function startServer(): Promise<void> {
     res.status(200).json({ user: req.user });
   });
 
+  // ---- Live Tournament State ----
+  app.get('/api/tournament', async (_req, res, next) => {
+    try {
+      const tournament = await getDb().getTournament();
+      res.status(200).json({ tournament });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // ---- Matches & Balls (M2) ----
   app.get('/api/matches', async (_req, res, next) => {
     try {

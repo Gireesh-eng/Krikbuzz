@@ -9,6 +9,7 @@ import type {
   PredictionRecord,
   PublicUser,
 } from '../src/shared/types';
+import type { TournamentState } from '../src/shared/tournament';
 import { PostgresStore } from './pg-store';
 import { pubsub } from './pubsub';
 import {
@@ -58,7 +59,12 @@ export interface DbAdapter {
     auth: string;
   }): Promise<StoredPushSubscription>;
   getPushSubscriptionsCount(): Promise<number>;
-  resetMatch(matchId: string): Promise<StoredMatch>;
+  getTournament(): Promise<TournamentState>;
+  saveTournament(state: TournamentState): Promise<TournamentState>;
+  resetMatch(
+    matchId: string,
+    opts?: { onlyIfCompleted?: boolean; title?: string; teamA?: string; teamB?: string }
+  ): Promise<{ match: StoredMatch; didReset: boolean }>;
   flushPersist(): Promise<void>;
   close(): Promise<void>;
 }
@@ -101,7 +107,9 @@ function createJsonAdapter(): DbAdapter {
     insertChatMessage: async (m, u, n, t) => jsonStore.insertChatMessage(m, u, n, t),
     savePushSubscription: async (p) => jsonStore.savePushSubscription(p),
     getPushSubscriptionsCount: async () => jsonStore.getPushSubscriptionsCount(),
-    resetMatch: async (m) => jsonStore.resetMatch(m),
+    getTournament: async () => jsonStore.getTournament(),
+    saveTournament: async (s) => jsonStore.saveTournament(s),
+    resetMatch: async (m, opts) => jsonStore.resetMatch(m, opts),
     flushPersist: async () => jsonStore.flushPersist(),
     close: async () => jsonStore.flushPersist(),
   };
@@ -141,7 +149,9 @@ function createPgAdapter(pg: PostgresStore): DbAdapter {
     insertChatMessage: (m, u, n, t) => pg.insertChatMessage(m, u, n, t),
     savePushSubscription: (p) => pg.savePushSubscription(p),
     getPushSubscriptionsCount: () => pg.getPushSubscriptionsCount(),
-    resetMatch: (m) => pg.resetMatch(m),
+    getTournament: () => pg.getTournament(),
+    saveTournament: (s) => pg.saveTournament(s),
+    resetMatch: (m, opts) => pg.resetMatch(m, opts),
     flushPersist: () => pg.flushPersist(),
     close: () => pg.close(),
   };

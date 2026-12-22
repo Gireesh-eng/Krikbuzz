@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import Redis from 'ioredis';
 import type { WsServerEvent } from '../src/shared/types';
@@ -27,6 +28,7 @@ class MatchPubSub {
   private redisSub: Redis | null = null;
   private channelHandlers = new Map<string, Set<EventHandler>>();
   private redisActive = false;
+  private instanceId = crypto.randomUUID();
 
   constructor() {
     this.emitter.setMaxListeners(500);
@@ -358,7 +360,52 @@ class MatchPubSub {
     }
   }
 
+  /**
+   * Distributed leader lock so only ONE server instance drives the live simulator
+   * and triggers automatic match resets when sharing the same Postgres + Redis.
+   * Returns true if this instance holds leadership (or when Redis is unavailable).
+   */
+  async acquireSimulatorLeadership(matchId = 'demo', ttlMs = 15_000): Promise<boolean> {
+    if (!this.redisActive || !this.redisCmd) return true;
+    const key = `simulator:leader:${matchId}`;
+    const lua = `
+      if redis.call("GET", KEYS[1]) == ARGV[1] then
+        redis.call("PEXPIRE", KEYS[1], ARGV[2])
+        return 1
+      end
+      if redis.call("SET", KEYS[1], ARGV[1], "NX", "PX", ARGV[2]) then
+        return 1
+      end
+      return 0
+    `;
+    try {
+      const result = await this.redisCmd.eval(lua, 1, key, this.instanceId, String(ttlMs));
+      return Number(result) === 1;
+    } catch (err) {
+      console.error('[redis] leader lock check failed:', err instanceof Error ? err.message : String(err));
+      // Fail safe: pause auto-writes on Redis blip rather than risking duplicate resets
+      return false;
+    }
+  }
+
+  async releaseSimulatorLeadership(matchId = 'demo'): Promise<void> {
+    if (!this.redisActive || !this.redisCmd) return;
+    const key = `simulator:leader:${matchId}`;
+    const lua = `
+      if redis.call("GET", KEYS[1]) == ARGV[1] then
+        return redis.call("DEL", KEYS[1])
+      end
+      return 0
+    `;
+    try {
+      await this.redisCmd.eval(lua, 1, key, this.instanceId);
+    } catch {
+      // Lock expires automatically via TTL
+    }
+  }
+
   async close(): Promise<void> {
+    await this.releaseSimulatorLeadership('demo');
     this.redisActive = false;
     this.channelHandlers.clear();
     const tasks: Promise<unknown>[] = [];

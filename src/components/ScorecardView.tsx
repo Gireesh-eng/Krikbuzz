@@ -1,20 +1,51 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { buildMatchContext } from '../shared/cricket';
+import type { TournamentState } from '../shared/tournament';
 import type { BallRecord, MatchContext } from '../shared/types';
+import { SquadsView } from './SquadsView';
+import { StatsView } from './StatsView';
+import { TournamentView } from './TournamentView';
+
+export type ScorecardSection = 'card' | 'squads' | 'stats' | 'tournament';
 
 interface ScorecardViewProps {
   context: MatchContext | null;
   allBalls: BallRecord[];
   currentInnings: number;
   maxOvers: number;
+  tournament?: TournamentState | null;
+  section?: ScorecardSection;
+  onSectionChange?: (section: ScorecardSection) => void;
 }
+
+const SECTION_TABS: Array<{ key: ScorecardSection; label: string }> = [
+  { key: 'card', label: 'Scorecard' },
+  { key: 'squads', label: 'Playing 11' },
+  { key: 'stats', label: 'Stats' },
+  { key: 'tournament', label: 'Tournament' },
+];
 
 export function ScorecardView({
   context,
   allBalls,
   currentInnings,
   maxOvers,
+  tournament = null,
+  section,
+  onSectionChange,
 }: ScorecardViewProps) {
+  const [internalSection, setInternalSection] = useState<ScorecardSection>(section ?? 'card');
+  const activeSection = section ?? internalSection;
+
+  const setActiveSection = (next: ScorecardSection) => {
+    setInternalSection(next);
+    onSectionChange?.(next);
+  };
+
+  useEffect(() => {
+    if (section) setInternalSection(section);
+  }, [section]);
+
   const [selectedInnings, setSelectedInnings] = useState<1 | 2>(
     currentInnings === 2 ? 2 : 1
   );
@@ -37,14 +68,83 @@ export function ScorecardView({
 
   const hasInn2 = allBalls.some((b) => b.innings === 2) || currentInnings >= 2;
 
+  const sectionTabs = (
+    <div
+      className="grid grid-cols-4 gap-1 rounded-xl border border-black/10 bg-[#EAEAEF] p-1"
+      role="tablist"
+      aria-label="Match centre sections"
+    >
+      {SECTION_TABS.map((tab) => {
+        const active = activeSection === tab.key;
+        return (
+          <button
+            key={tab.key}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => setActiveSection(tab.key)}
+            className={`min-h-[36px] rounded-[9px] px-2 text-[11px] font-bold transition-all whitespace-nowrap sm:text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] ${
+              active
+                ? 'bg-[#0B1F17] text-white shadow-[0_2px_6px_rgba(11,31,23,0.2)]'
+                : 'text-[#5E636E] hover:text-[#1C1C1C]'
+            }`}
+          >
+            {tab.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  if (activeSection === 'squads') {
+    return (
+      <div className="space-y-4">
+        {sectionTabs}
+        <SquadsView
+          context={context}
+          allBalls={allBalls}
+          teamA={context?.teamA ?? 'India'}
+          teamB={context?.teamB ?? 'Australia'}
+        />
+      </div>
+    );
+  }
+
+  if (activeSection === 'stats') {
+    return (
+      <div className="space-y-4">
+        {sectionTabs}
+        <StatsView
+          context={context}
+          allBalls={allBalls}
+          teamA={context?.teamA ?? 'India'}
+          teamB={context?.teamB ?? 'Australia'}
+          tournament={tournament}
+        />
+      </div>
+    );
+  }
+
+  if (activeSection === 'tournament') {
+    return (
+      <div className="space-y-4">
+        {sectionTabs}
+        <TournamentView tournament={tournament} />
+      </div>
+    );
+  }
+
   if (!innContext) {
     return (
-      <div role="status" aria-label="Loading scorecard" className="kb-sheet p-5">
-        <div className="h-5 w-44 animate-pulse rounded-lg bg-[#ECECEF]" />
-        <div className="mt-4 space-y-2.5">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-10 animate-pulse rounded-lg bg-[#F4F4F6]" />
-          ))}
+      <div className="space-y-4">
+        {sectionTabs}
+        <div role="status" aria-label="Loading scorecard" className="kb-sheet p-5">
+          <div className="h-5 w-44 animate-pulse rounded-lg bg-[#ECECEF]" />
+          <div className="mt-4 space-y-2.5">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="h-10 animate-pulse rounded-lg bg-[#F4F4F6]" />
+            ))}
+          </div>
         </div>
       </div>
     );
@@ -52,6 +152,7 @@ export function ScorecardView({
 
   return (
     <div className="animate-kb-view space-y-4">
+      {sectionTabs}
       {/* Sushi segmented innings pills */}
       <div
         className="grid grid-cols-2 rounded-xl bg-[#EAEAEF] p-1"
@@ -212,7 +313,7 @@ export function ScorecardView({
                       {bowler.wickets}
                     </td>
                     <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-[#3F434A] sm:px-5">
-                      {bowler.economy.toFixed(2)}
+                      {bowler.overs === '0.0' ? '-' : bowler.economy.toFixed(2)}
                     </td>
                   </tr>
                 ))

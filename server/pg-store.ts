@@ -7,6 +7,12 @@ import {
   isPredictionLocked,
   scorePrediction,
 } from '../src/shared/cricket';
+import { getTeamBowlers, getTeamSquadNames } from '../src/shared/teams';
+import {
+  createInitialTournament,
+  formatMatchTitle,
+  type TournamentState,
+} from '../src/shared/tournament';
 import type {
   BallRecord,
   ChatMessage,
@@ -28,8 +34,6 @@ import {
   type StoredMatch,
   type StoredPushSubscription,
   type StoredUser,
-  TEAM_A_SQUAD,
-  TEAM_B_BOWLERS,
 } from './store';
 
 try {
@@ -323,24 +327,86 @@ export class PostgresStore {
       )
     `);
 
-    // 3. Seed demo match if missing
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS tournament_state (
+        id TEXT PRIMARY KEY,
+        state JSONB NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
+    // 3. Seed single-row tournament_state if missing (one-time upgrade into full tournament mode)
+    const tExisting = await this.pool.query<{ state: TournamentState }>(
+      `SELECT state FROM tournament_state WHERE id = 'champions-t20' LIMIT 1`
+    );
+    let initialTournament: TournamentState;
+    let firstTimeTournament = false;
+    if (tExisting.rows[0]?.state) {
+      initialTournament = tExisting.rows[0].state;
+    } else {
+      firstTimeTournament = true;
+      initialTournament = createInitialTournament(1);
+      await this.pool.query(
+        `INSERT INTO tournament_state (id, state, updated_at)
+         VALUES ('champions-t20', $1::jsonb, NOW())
+         ON CONFLICT (id) DO NOTHING`,
+        [JSON.stringify(initialTournament)]
+      );
+    }
+
+    const firstFix = initialTournament.fixtures[0];
+    const seedTeamA = firstFix.teamA ?? 'India';
+    const seedTeamB = firstFix.teamB ?? 'Pakistan';
+    const seedSquadA = getTeamSquadNames(seedTeamA);
+    const seedBowlersB = getTeamBowlers(seedTeamB);
+    const seedTitle = formatMatchTitle(initialTournament, firstFix);
+
     await this.pool.query(
       `INSERT INTO matches (id, title, team_a, team_b, status, current_innings, max_overs, loop_count, striker, non_striker, bowler, next_batter_idx, last_bowler_idx)
        VALUES ($1, $2, $3, $4, 'live', 1, $5, 1, $6, $7, $8, 2, 0)
        ON CONFLICT (id) DO NOTHING`,
       [
         'demo',
-        'India vs Australia T20 Live',
-        'India',
-        'Australia',
+        seedTitle,
+        seedTeamA,
+        seedTeamB,
         MAX_OVERS_PER_INNINGS,
-        TEAM_A_SQUAD[0],
-        TEAM_A_SQUAD[1],
-        TEAM_B_BOWLERS[0],
+        seedSquadA[0],
+        seedSquadA[1],
+        seedBowlersB[0],
       ]
     );
 
-    console.log(`[postgres] Connected and initialized successfully (${this.target}). Demo match verified.`);
+    if (firstTimeTournament) {
+      // Align pre-existing India vs Australia demo match to Season 1 Group A Match 1 on first upgrade
+      await this.resetMatch('demo', {
+        title: seedTitle,
+        teamA: seedTeamA,
+        teamB: seedTeamB,
+      });
+    }
+
+    console.log(`[postgres] Connected and initialized successfully (${this.target}). Tournament Season ${initialTournament.season} ready.`);
+  }
+
+  async getTournament(): Promise<TournamentState> {
+    const { rows } = await this.pool.query<{ state: TournamentState }>(
+      `SELECT state FROM tournament_state WHERE id = 'champions-t20' LIMIT 1`
+    );
+    if (rows[0]?.state) return rows[0].state;
+    const fresh = createInitialTournament(1);
+    return this.saveTournament(fresh);
+  }
+
+  async saveTournament(state: TournamentState): Promise<TournamentState> {
+    await this.pool.query(
+      `INSERT INTO tournament_state (id, state, updated_at)
+       VALUES ('champions-t20', $1::jsonb, NOW())
+       ON CONFLICT (id)
+       DO UPDATE SET state = EXCLUDED.state, updated_at = NOW()`,
+      [JSON.stringify(state)]
+    );
+    return state;
   }
 
   private mapMatch(row: MatchRow): StoredMatch {
@@ -793,22 +859,50 @@ export class PostgresStore {
       );
       const overRuns = Number(sumRes.rows[0]?.over_runs ?? 0);
 
-      const pending = await client.query<{ id: string; bucket: PredictionBucket }>(
-        `SELECT id, bucket
+      const pending = await client.query<{
+        id: string;
+        innings: number;
+        over_num: number;
+        bucket: PredictionBucket;
+      }>(
+        `SELECT id, innings, over_num, bucket
          FROM predictions
-         WHERE match_id = $1 AND innings = $2 AND over_num = $3 AND points_awarded IS NULL`,
+         WHERE match_id = $1
+           AND points_awarded IS NULL
+           AND (innings < $2 OR (innings = $2 AND over_num <= $3))`,
         [matchId, innings, over]
       );
 
-      for (const row of pending.rows) {
-        const result = scorePrediction(row.bucket, overRuns);
-        await client.query(
-          `UPDATE predictions
-           SET points_awarded = $2, actual_runs = $3, actual_bucket = $4
-           WHERE id = $1`,
-          [row.id, result.points, overRuns, result.actualBucket]
+      if (pending.rows.length > 0) {
+        const overRunsRes = await client.query<{
+          innings: number;
+          over_num: number;
+          over_runs: string;
+        }>(
+          `SELECT innings, over_num, COALESCE(SUM(runs_batter + runs_extras), 0) AS over_runs
+           FROM balls
+           WHERE match_id = $1
+             AND (innings < $2 OR (innings = $2 AND over_num <= $3))
+           GROUP BY innings, over_num`,
+          [matchId, innings, over]
         );
-        scoredCount += 1;
+        const runsByOver = new Map<string, number>();
+        for (const r of overRunsRes.rows) {
+          runsByOver.set(`${Number(r.innings)}:${Number(r.over_num)}`, Number(r.over_runs));
+        }
+
+        for (const row of pending.rows) {
+          const key = `${Number(row.innings)}:${Number(row.over_num)}`;
+          const actualRuns = runsByOver.get(key) ?? overRuns;
+          const result = scorePrediction(row.bucket, actualRuns);
+          await client.query(
+            `UPDATE predictions
+             SET points_awarded = $2, actual_runs = $3, actual_bucket = $4
+             WHERE id = $1`,
+            [row.id, result.points, actualRuns, result.actualBucket]
+          );
+          scoredCount += 1;
+        }
       }
 
       await client.query('COMMIT');
@@ -934,7 +1028,10 @@ export class PostgresStore {
 
   // ---- Atomic Demo Reset ----
 
-  async resetMatch(matchId: string): Promise<StoredMatch> {
+  async resetMatch(
+    matchId: string,
+    opts?: { onlyIfCompleted?: boolean; title?: string; teamA?: string; teamB?: string }
+  ): Promise<{ match: StoredMatch; didReset: boolean }> {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -942,8 +1039,14 @@ export class PostgresStore {
         `SELECT * FROM matches WHERE id = $1 FOR UPDATE`,
         [matchId]
       );
-      if (!existingRes.rows[0]) {
+      const existing = existingRes.rows[0];
+      if (!existing) {
         throw new NotFoundError(`Match '${matchId}' not found.`);
+      }
+
+      if (opts?.onlyIfCompleted && existing.status !== 'completed') {
+        await client.query('COMMIT');
+        return { match: this.mapMatch(existing), didReset: false };
       }
 
       await client.query(`DELETE FROM balls WHERE match_id = $1`, [matchId]);
@@ -951,22 +1054,31 @@ export class PostgresStore {
       await client.query(`DELETE FROM chat_messages WHERE match_id = $1`, [matchId]);
       await client.query(`DELETE FROM innings_summaries WHERE match_id = $1`, [matchId]);
 
+      const nextTitle = opts?.title ?? existing.title;
+      const nextTeamA = opts?.teamA ?? existing.team_a;
+      const nextTeamB = opts?.teamB ?? existing.team_b;
+      const squadA = getTeamSquadNames(nextTeamA);
+      const bowlersB = getTeamBowlers(nextTeamB);
+
       const updatedRes = await client.query<MatchRow>(
         `UPDATE matches
-         SET status = 'live',
+         SET title = $2,
+             team_a = $3,
+             team_b = $4,
+             status = 'live',
              current_innings = 1,
              loop_count = loop_count + 1,
-             striker = $2,
-             non_striker = $3,
-             bowler = $4,
+             striker = $5,
+             non_striker = $6,
+             bowler = $7,
              next_batter_idx = 2,
              last_bowler_idx = 0
          WHERE id = $1
          RETURNING *`,
-        [matchId, TEAM_A_SQUAD[0], TEAM_A_SQUAD[1], TEAM_B_BOWLERS[0]]
+        [matchId, nextTitle, nextTeamA, nextTeamB, squadA[0], squadA[1], bowlersB[0]]
       );
       await client.query('COMMIT');
-      return this.mapMatch(updatedRes.rows[0]);
+      return { match: this.mapMatch(updatedRes.rows[0]), didReset: true };
     } catch (err) {
       await client.query('ROLLBACK');
       throw err;

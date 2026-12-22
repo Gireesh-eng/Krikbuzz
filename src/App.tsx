@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowUp,
   Bell,
   BellRinging,
   Broadcast,
@@ -16,7 +17,7 @@ import { ChatPanel } from './components/ChatPanel';
 import { FeedView } from './components/FeedView';
 import { PredictView } from './components/PredictView';
 import { ScoreboardHero, type ConnectionState } from './components/ScoreboardHero';
-import { ScorecardView } from './components/ScorecardView';
+import { ScorecardView, type ScorecardSection } from './components/ScorecardView';
 import { SplashScreen } from './components/SplashScreen';
 import { api, ApiError } from './lib/api';
 import {
@@ -25,6 +26,7 @@ import {
   mergeIncomingChatMessage,
   removeOptimisticMessage,
 } from './shared/chat-sync';
+import type { TournamentState } from './shared/tournament';
 import type {
   BallRecord,
   ChatMessage,
@@ -49,6 +51,8 @@ interface ToastState {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('feed');
+  const [scorecardSection, setScorecardSection] = useState<ScorecardSection>('card');
+  const [tournament, setTournament] = useState<TournamentState | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
   // Auth JWT kept strictly in JS memory
@@ -242,11 +246,12 @@ export default function App() {
   const hydrateMatch = useCallback(async () => {
     setLoadError(null);
     try {
-      const [detailRes, ballsRes, chatRes, lbRes] = await Promise.all([
+      const [detailRes, ballsRes, chatRes, lbRes, tourneyRes] = await Promise.all([
         api.getMatchDetail(MATCH_ID),
         api.getBalls(MATCH_ID, 0),
         api.getChat(MATCH_ID, 50),
         api.getLeaderboard(MATCH_ID),
+        api.getTournament().catch(() => null),
       ]);
 
       setContext(detailRes.context);
@@ -256,6 +261,7 @@ export default function App() {
       setMaxOvers(detailRes.match.maxOvers);
       setLoopCount(detailRes.match.loopCount);
       setSimulatorRunning(detailRes.match.simulatorRunning);
+      if (tourneyRes?.tournament) setTournament(tourneyRes.tournament);
 
       if (ballDrainTimerRef.current) {
         clearTimeout(ballDrainTimerRef.current);
@@ -289,17 +295,34 @@ export default function App() {
     hydrateMatch();
   }, [hydrateMatch]);
 
-  // Fetch user's predictions whenever user signs in or match updates
+  const refreshStandings = useCallback(() => {
+    api
+      .getLeaderboard(MATCH_ID)
+      .then((res) => setLeaderboard(res.leaderboard))
+      .catch(() => undefined);
+    const currentToken = tokenRef.current;
+    if (currentToken) {
+      api
+        .getPredictions(MATCH_ID, currentToken)
+        .then((res) => setPredictions(res.predictions))
+        .catch(() => undefined);
+    }
+  }, []);
+
+  // Fetch user's predictions whenever user signs in, match resets, or user opens Predict tab
   useEffect(() => {
     if (!token || !user) {
       setPredictions([]);
       return;
     }
-    api
-      .getPredictions(MATCH_ID, token)
-      .then((res) => setPredictions(res.predictions))
-      .catch(() => undefined);
-  }, [token, user, loopCount]);
+    refreshStandings();
+  }, [token, user, loopCount, refreshStandings]);
+
+  useEffect(() => {
+    if (activeTab === 'predict') {
+      refreshStandings();
+    }
+  }, [activeTab, refreshStandings]);
 
   // Connect WebSocket with gapless reconnect replay (?since=<lastSeq>) and smooth ball-by-ball pacing
   useEffect(() => {
@@ -332,6 +355,13 @@ export default function App() {
         setContext((prevCtx) =>
           prevCtx ? { ...prevCtx, scoreboard: incoming.scoreboard } : prevCtx
         );
+      }
+
+      // Immediately refresh standings right after the 6th legal ball completes an over
+      if (incoming.isLegal && incoming.ballInOver === 6) {
+        window.setTimeout(() => {
+          if (!unmounted) refreshStandings();
+        }, 650);
       }
 
       if (incoming.isWicket) {
@@ -429,6 +459,8 @@ export default function App() {
         lastMessageAt = Date.now();
         reconnectAttemptRef.current = 0;
         setConnectionState('live');
+        // Catch up any leaderboard/prediction updates missed while disconnected
+        refreshStandings();
       };
 
       ws.onmessage = (event) => {
@@ -497,6 +529,11 @@ export default function App() {
           return;
         }
 
+        if (payload.type === 'tournament_update') {
+          setTournament(payload.tournament);
+          return;
+        }
+
         if (payload.type === 'match_reset') {
           clearBallQueue();
           lastSeqRef.current = 0;
@@ -510,7 +547,9 @@ export default function App() {
           setPredictions([]);
           hydrateMatch();
           if (!authModalOpenRef.current && !accountMenuOpenRef.current) {
-            showToast(`New match started (Match ${payload.loopCount}).`, 'info');
+            const label =
+              payload.title || (payload.teamA && payload.teamB ? `${payload.teamA} vs ${payload.teamB}` : `Match ${payload.loopCount}`);
+            showToast(`Next match live: ${label}.`, 'info');
           }
         }
       };
@@ -551,7 +590,7 @@ export default function App() {
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
       wsRef.current?.close();
     };
-  }, [hydrateMatch, showToast]);
+  }, [hydrateMatch, refreshStandings, showToast]);
 
   async function handleEnableAlerts() {
     if (alertsEnabled) {
@@ -630,11 +669,18 @@ export default function App() {
     return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
   }
 
-  const desktopNavItems: Array<{ key: Exclude<TabKey, 'chat'>; label: string }> = [
-    { key: 'feed', label: 'Live' },
-    { key: 'scorecard', label: 'Scorecard' },
-    { key: 'predict', label: 'Predict' },
-    { key: 'ask', label: 'Ask AI' },
+  const desktopNavItems: Array<{
+    id: string;
+    label: string;
+    tab: Exclude<TabKey, 'chat'>;
+    section?: ScorecardSection;
+  }> = [
+    { id: 'feed', label: 'Live', tab: 'feed' },
+    { id: 'scorecard', label: 'Scorecard', tab: 'scorecard', section: 'card' },
+    { id: 'stats', label: 'Stats', tab: 'scorecard', section: 'stats' },
+    { id: 'tournament', label: 'Tournament', tab: 'scorecard', section: 'tournament' },
+    { id: 'predict', label: 'Predict', tab: 'predict' },
+    { id: 'ask', label: 'Ask AI', tab: 'ask' },
   ];
 
   const mobileTabs: Array<{
@@ -704,14 +750,23 @@ export default function App() {
             className="hidden items-center gap-1 rounded-full border border-black/10 bg-[#F4F4F6] p-1 lg:flex"
           >
             {desktopNavItems.map((item) => {
-              const active = activeTab === item.key || (activeTab === 'chat' && item.key === 'feed');
+              const active =
+                item.tab === 'scorecard'
+                  ? activeTab === 'scorecard' &&
+                    (item.section === 'card'
+                      ? scorecardSection === 'card' || scorecardSection === 'squads'
+                      : scorecardSection === item.section)
+                  : activeTab === item.tab || (activeTab === 'chat' && item.tab === 'feed');
               return (
                 <button
-                  key={item.key}
+                  key={item.id}
                   type="button"
                   aria-current={active ? 'page' : undefined}
-                  onClick={() => setActiveTab(item.key)}
-                  className={`min-h-[34px] rounded-full px-4 text-[13px] font-bold transition-all whitespace-nowrap shrink-0 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] ${
+                  onClick={() => {
+                    if (item.section) setScorecardSection(item.section);
+                    setActiveTab(item.tab);
+                  }}
+                  className={`min-h-[34px] rounded-full px-3.5 text-[13px] font-bold transition-all whitespace-nowrap shrink-0 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] ${
                     active
                       ? 'bg-white text-[#1C1C1C] ring-1 ring-black/10 shadow-[0_2px_6px_rgba(0,0,0,0.08)]'
                       : 'text-[#5E636E] hover:text-[#1C1C1C]'
@@ -839,7 +894,10 @@ export default function App() {
               </span>
               <span className="font-mono text-[#B8C7BF]">({effectiveContext.scoreboard.overs})</span>
             </div>
-            <span className="text-[11px] font-semibold text-[#C7D4CD]">Top</span>
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C7D4CD]">
+              Top
+              <ArrowUp size={13} weight="bold" aria-hidden="true" />
+            </span>
           </div>
         </button>
       )}
@@ -868,6 +926,7 @@ export default function App() {
             connectionState={connectionState}
             simulatorRunning={simulatorRunning}
             loopCount={loopCount}
+            tournamentSeason={tournament?.season ?? null}
             recentBalls={displayBalls}
             user={user}
             alertsEnabled={alertsEnabled}
@@ -894,6 +953,9 @@ export default function App() {
                 allBalls={displayBalls}
                 currentInnings={currentInnings}
                 maxOvers={maxOvers}
+                tournament={tournament}
+                section={scorecardSection}
+                onSectionChange={setScorecardSection}
               />
             )}
             {activeTab === 'predict' && (

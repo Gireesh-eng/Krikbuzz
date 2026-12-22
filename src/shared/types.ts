@@ -222,4 +222,12 @@ export type WsServerEvent =
       type: 'match_reset';
       matchId: string;
       loopCount: number;
+      title?: string;
+      teamA?: string;
+      teamB?: string;
+    }
+  | {
+      type: 'tournament_update';
+      matchId: string;
+      tournament: import('./tournament').TournamentState;
     };

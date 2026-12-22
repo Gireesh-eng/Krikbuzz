@@ -9,6 +9,7 @@ import type {
   PredictionRecord,
   PublicUser,
 } from '../shared/types';
+import type { TournamentState } from '../shared/tournament';
 
 export class ApiError extends Error {
   status: number;
@@ -73,6 +74,10 @@ async function request<T>(
 }
 
 export const api = {
+  getTournament(): Promise<{ tournament: TournamentState }> {
+    return request('/api/tournament');
+  },
+
   getMatches(): Promise<{ matches: MatchListItem[] }> {
     return request('/api/matches');
   },

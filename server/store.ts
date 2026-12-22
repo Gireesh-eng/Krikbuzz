@@ -13,6 +13,12 @@ import {
   isPredictionLocked,
   scorePrediction,
 } from '../src/shared/cricket';
+import { getTeamBowlers, getTeamSquadNames } from '../src/shared/teams';
+import {
+  createInitialTournament,
+  formatMatchTitle,
+  type TournamentState,
+} from '../src/shared/tournament';
 import type {
   BallRecord,
   ChatMessage,
@@ -84,41 +90,16 @@ interface DatabaseSchema {
   chatMessages: ChatMessage[];
   inningsSummaries: Array<{ matchId: string; innings: number; highlights: string[]; createdAt: string }>;
   pushSubscriptions: StoredPushSubscription[];
+  tournamentState?: TournamentState;
   counters: {
     chatId: number;
   };
 }
 
-export const TEAM_A_SQUAD = [
-  'R. Sharma',
-  'S. Gill',
-  'V. Kohli',
-  'S. Yadav',
-  'H. Pandya',
-  'R. Jadeja',
-  'A. Patel',
-  'J. Bumrah',
-  'K. Yadav',
-  'M. Shami',
-  'A. Singh',
-];
-
-export const TEAM_B_SQUAD = [
-  'D. Warner',
-  'T. Head',
-  'M. Marsh',
-  'G. Maxwell',
-  'M. Stoinis',
-  'T. David',
-  'M. Wade',
-  'P. Cummins',
-  'M. Starc',
-  'A. Zampa',
-  'J. Hazlewood',
-];
-
-export const TEAM_A_BOWLERS = ['J. Bumrah', 'M. Shami', 'A. Singh', 'H. Pandya', 'K. Yadav'];
-export const TEAM_B_BOWLERS = ['M. Starc', 'P. Cummins', 'J. Hazlewood', 'A. Zampa', 'G. Maxwell'];
+export const TEAM_A_SQUAD = getTeamSquadNames('India');
+export const TEAM_B_SQUAD = getTeamSquadNames('Australia');
+export const TEAM_A_BOWLERS = getTeamBowlers('India');
+export const TEAM_B_BOWLERS = getTeamBowlers('Australia');
 
 export class ConflictError extends Error {
   statusCode = 409;
@@ -158,6 +139,7 @@ export class DataStore {
             chatMessages: Array.isArray(parsed.chatMessages) ? parsed.chatMessages : [],
             inningsSummaries: Array.isArray(parsed.inningsSummaries) ? parsed.inningsSummaries : [],
             pushSubscriptions: Array.isArray(parsed.pushSubscriptions) ? parsed.pushSubscriptions : [],
+            tournamentState: parsed.tournamentState,
             counters: parsed.counters ?? { chatId: 1 },
           };
         }
@@ -197,21 +179,30 @@ export class DataStore {
   }
 
   private seedDefaults(): void {
-    // Seed demo match if absent
+    if (!this.data.tournamentState) {
+      this.data.tournamentState = createInitialTournament(1);
+    }
+
+    // Seed demo match from current tournament fixture if absent
     if (!this.data.matches.some((m) => m.id === 'demo')) {
+      const fix = this.data.tournamentState.fixtures[0];
+      const teamA = fix.teamA ?? 'India';
+      const teamB = fix.teamB ?? 'Pakistan';
+      const squadA = getTeamSquadNames(teamA);
+      const bowlersB = getTeamBowlers(teamB);
       this.data.matches.push({
         id: 'demo',
-        title: 'India vs Australia T20 Live',
-        teamA: 'India',
-        teamB: 'Australia',
+        title: formatMatchTitle(this.data.tournamentState, fix),
+        teamA,
+        teamB,
         status: 'live',
         currentInnings: 1,
         maxOvers: MAX_OVERS_PER_INNINGS,
         loopCount: 1,
         createdAt: new Date().toISOString(),
-        striker: TEAM_A_SQUAD[0],
-        nonStriker: TEAM_A_SQUAD[1],
-        bowler: TEAM_B_BOWLERS[0],
+        striker: squadA[0],
+        nonStriker: squadA[1],
+        bowler: bowlersB[0],
         nextBatterIdx: 2,
         lastBowlerIdx: 0,
       });
@@ -224,6 +215,20 @@ export class DataStore {
     }
 
     this.schedulePersist();
+  }
+
+  getTournament(): TournamentState {
+    if (!this.data.tournamentState) {
+      this.data.tournamentState = createInitialTournament(1);
+      this.schedulePersist();
+    }
+    return this.data.tournamentState;
+  }
+
+  saveTournament(state: TournamentState): TournamentState {
+    this.data.tournamentState = state;
+    this.schedulePersist();
+    return state;
   }
 
   setSimulatorRunning(running: boolean): void {
@@ -479,19 +484,19 @@ export class DataStore {
    * Atomically scores every unscored prediction for (matchId, innings, over).
    */
   scoreOverPredictions(matchId: string, innings: number, over: number): { scoredCount: number; leaderboard: LeaderboardEntry[] } {
-    const overBalls = this.data.balls.filter(
-      (b) => b.matchId === matchId && b.innings === innings && b.over === over
-    );
-    const overRuns = overBalls.reduce((sum, b) => sum + b.totalRuns, 0);
+    const runsByOver = new Map<string, number>();
+    for (const b of this.data.balls) {
+      if (b.matchId !== matchId) continue;
+      const key = `${b.innings}:${b.over}`;
+      runsByOver.set(key, (runsByOver.get(key) ?? 0) + b.totalRuns);
+    }
     let scoredCount = 0;
 
     for (const p of this.data.predictions) {
-      if (
-        p.matchId === matchId &&
-        p.innings === innings &&
-        p.over === over &&
-        p.pointsAwarded === null
-      ) {
+      const isDue = p.innings < innings || (p.innings === innings && p.over <= over);
+      if (p.matchId === matchId && isDue && p.pointsAwarded === null) {
+        const key = `${p.innings}:${p.over}`;
+        const overRuns = runsByOver.get(key) ?? 0;
         const result = scorePrediction(p.bucket, overRuns);
         p.pointsAwarded = result.points;
         p.actualRuns = overRuns;
@@ -631,26 +636,41 @@ export class DataStore {
 
   // ---- Atomic Demo Reset ----
 
-  resetMatch(matchId: string): StoredMatch {
+  resetMatch(
+    matchId: string,
+    opts?: { onlyIfCompleted?: boolean; title?: string; teamA?: string; teamB?: string }
+  ): { match: StoredMatch; didReset: boolean } {
     const match = this.getMatch(matchId);
     if (!match) throw new NotFoundError(`Match '${matchId}' not found.`);
+
+    if (opts?.onlyIfCompleted && match.status !== 'completed') {
+      return { match, didReset: false };
+    }
 
     this.data.balls = this.data.balls.filter((b) => b.matchId !== matchId);
     this.data.predictions = this.data.predictions.filter((p) => p.matchId !== matchId);
     this.data.chatMessages = this.data.chatMessages.filter((m) => m.matchId !== matchId);
     this.data.inningsSummaries = this.data.inningsSummaries.filter((s) => s.matchId !== matchId);
 
+    const nextTeamA = opts?.teamA ?? match.teamA;
+    const nextTeamB = opts?.teamB ?? match.teamB;
+    const squadA = getTeamSquadNames(nextTeamA);
+    const bowlersB = getTeamBowlers(nextTeamB);
+
+    match.title = opts?.title ?? match.title;
+    match.teamA = nextTeamA;
+    match.teamB = nextTeamB;
     match.status = 'live';
     match.currentInnings = 1;
     match.loopCount += 1;
-    match.striker = TEAM_A_SQUAD[0];
-    match.nonStriker = TEAM_A_SQUAD[1];
-    match.bowler = TEAM_B_BOWLERS[0];
+    match.striker = squadA[0];
+    match.nonStriker = squadA[1];
+    match.bowler = bowlersB[0];
     match.nextBatterIdx = 2;
     match.lastBowlerIdx = 0;
 
     this.flushPersist();
-    return match;
+    return { match, didReset: true };
   }
 }
 

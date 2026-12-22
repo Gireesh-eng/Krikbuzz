@@ -445,6 +445,8 @@ export function buildMatchContext(params: {
     } else {
       resultText = 'Match tied';
     }
+  } else if (status === 'innings_break' && inn1Score) {
+    resultText = `Innings break: ${teamB} need ${inn1Score.runs + 1} runs to win`;
   } else if (currentInnings === 2 && target !== null && scoreboard.runsNeeded !== null && scoreboard.ballsRemaining !== null && status !== 'completed') {
     resultText = `${teamB} need ${scoreboard.runsNeeded} run${scoreboard.runsNeeded === 1 ? '' : 's'} in ${scoreboard.ballsRemaining} ball${scoreboard.ballsRemaining === 1 ? '' : 's'}`;
   }

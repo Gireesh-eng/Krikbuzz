@@ -10,6 +10,11 @@ import {
   SlidersHorizontal,
 } from '@phosphor-icons/react';
 import { formatBallBadge, formatBallOverLabel } from '../shared/cricket';
+import {
+  computePartnership,
+  computeProjectedScore,
+} from '../shared/match-analytics';
+import { getTeamAccent } from '../shared/teams';
 import type { BallRecord, MatchContext, PublicUser } from '../shared/types';
 
 export type ConnectionState = 'live' | 'reconnecting' | 'offline';
@@ -19,6 +24,7 @@ interface ScoreboardHeroProps {
   connectionState: ConnectionState;
   simulatorRunning: boolean;
   loopCount: number;
+  tournamentSeason?: number | null;
   recentBalls: BallRecord[];
   user: PublicUser | null;
   alertsEnabled: boolean;
@@ -46,6 +52,7 @@ export function ScoreboardHero({
   connectionState,
   simulatorRunning,
   loopCount,
+  tournamentSeason,
   recentBalls,
   user,
   alertsEnabled,
@@ -55,6 +62,7 @@ export function ScoreboardHero({
   paused = false,
 }: ScoreboardHeroProps) {
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
+  const [recentScrolledLeft, setRecentScrolledLeft] = useState(false);
   const adminMenuRef = useRef<HTMLDivElement | null>(null);
   const recentScrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -82,6 +90,10 @@ export function ScoreboardHero({
     ? recentBalls.filter((b) => b.innings === scoreboard.innings)
     : recentBalls;
   const latestBallSeq = currentInnBalls.length > 0 ? currentInnBalls[currentInnBalls.length - 1].seq : 0;
+  const partnership = scoreboard ? computePartnership(recentBalls, scoreboard.innings) : null;
+  const projectedScore = scoreboard
+    ? computeProjectedScore(scoreboard, context?.maxOvers ?? 5)
+    : null;
 
   // Always auto-scroll the Recent deliveries strip to the right edge so the latest ball is visible
   useEffect(() => {
@@ -90,20 +102,30 @@ export function ScoreboardHero({
     if (!el) return;
     const raf = window.requestAnimationFrame(() => {
       el.scrollTo({ left: el.scrollWidth, behavior: latestBallSeq > 4 ? 'smooth' : 'auto' });
+      setRecentScrolledLeft(el.scrollLeft > 4);
     });
     return () => window.cancelAnimationFrame(raf);
   }, [currentInnBalls.length, latestBallSeq, scoreboard?.innings, paused]);
 
-  const isLive = connectionState === 'live';
-  const connLabel =
-    isLive ? 'LIVE' : connectionState === 'reconnecting' ? 'SYNC' : 'OFFLINE';
+  const isConnected = connectionState === 'live';
+  const matchCompleted = context?.status === 'completed';
+  const matchBreak = context?.status === 'innings_break';
 
-  const statusText =
-    context?.status === 'completed'
-      ? 'Final'
-      : context?.status === 'innings_break'
-      ? 'Innings Break'
-      : `${context?.maxOvers ?? 5}-over T20`;
+  const statusBadge = !isConnected
+    ? connectionState === 'reconnecting'
+      ? { label: 'SYNC', bg: 'bg-[#F59E0B] text-[#1C1C1C]', dot: false }
+      : { label: 'OFFLINE', bg: 'bg-white/15 text-white', dot: false }
+    : matchCompleted
+    ? { label: 'FINAL', bg: 'bg-white/18 text-white', dot: false }
+    : matchBreak
+    ? { label: 'BREAK', bg: 'bg-[#F59E0B] text-[#1C1C1C]', dot: false }
+    : { label: 'LIVE', bg: 'bg-[#E23744] text-white', dot: true };
+
+  // Extract concise stage label (e.g. "Semi-Final 1") without duplicating team names
+  const rawTitle = (context?.title ?? 'Champions T20 Cup Live').replace(/\s*[—–]\s*/g, ' ');
+  const stageLabel = rawTitle.includes(':') ? rawTitle.split(':')[0].trim() : rawTitle;
+  const formatText = `${context?.maxOvers ?? 5}-over T20`;
+  const seasonText = tournamentSeason ? `Season ${tournamentSeason}` : `Match ${loopCount}`;
 
   return (
     <section
@@ -124,29 +146,28 @@ export function ScoreboardHero({
       />
 
       <div className="relative z-10 p-4 sm:p-6">
-        {/* Top quiet match rail */}
+        {/* Top rail: accurate status + stage/season + controls */}
         <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2 text-xs">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
             <span
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold tracking-[0.06em] ${
-                isLive
-                  ? 'bg-[#E23744] text-white'
-                  : connectionState === 'reconnecting'
-                  ? 'bg-[#F59E0B] text-[#1C1C1C]'
-                  : 'bg-white/15 text-white'
-              }`}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold tracking-[0.06em] ${statusBadge.bg}`}
             >
-              <span
-                className={`h-1.5 w-1.5 rounded-full bg-white ${isLive && !paused ? 'animate-kb-live-dot' : ''}`}
-                aria-hidden="true"
-              />
-              {connLabel}
+              {statusBadge.dot && (
+                <span
+                  className={`h-1.5 w-1.5 rounded-full bg-white ${!paused ? 'animate-kb-live-dot' : ''}`}
+                  aria-hidden="true"
+                />
+              )}
+              {statusBadge.label}
             </span>
-            <span className="truncate font-medium text-[#D2DDD7]">
-              {(context?.title ?? 'India vs Australia T20 Live').replace(/\s*[—–]\s*/g, ' ')}
+            <span className="font-semibold text-[#E2ECE7] whitespace-nowrap">
+              {stageLabel}
             </span>
-            <span className="hidden shrink-0 font-mono text-[11px] tabular-nums text-[#9CB0A5] sm:inline">
-              {statusText}, Match {loopCount}
+            <span className="font-mono text-[11px] tabular-nums text-[#9CB0A5] whitespace-nowrap">
+              {seasonText}
+            </span>
+            <span className="hidden font-mono text-[11px] tabular-nums text-[#859B90] whitespace-nowrap sm:inline">
+              {formatText}
             </span>
           </div>
 
@@ -251,9 +272,34 @@ export function ScoreboardHero({
           </div>
         </div>
 
+        {/* Dedicated Full-Name Matchup Line (always visible, never truncated) */}
+        {context && (
+          <div className="mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-extrabold tracking-[-0.01em] text-white sm:text-base">
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className="h-2 w-2 shrink-0 rounded-full ring-1 ring-white/30"
+                style={{ backgroundColor: getTeamAccent(context.teamA) }}
+                aria-hidden="true"
+              />
+              {context.teamA}
+            </span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-[#8DA699]">
+              vs
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className="h-2 w-2 shrink-0 rounded-full ring-1 ring-white/30"
+                style={{ backgroundColor: getTeamAccent(context.teamB) }}
+                aria-hidden="true"
+              />
+              {context.teamB}
+            </span>
+          </div>
+        )}
+
         {/* Monumental Live Score + Active Crease */}
         <div
-          className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-end lg:gap-8"
+          className="mt-3.5 grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-end lg:gap-8"
           aria-live={paused ? 'off' : 'polite'}
         >
           <div className="lg:col-span-7">
@@ -291,16 +337,41 @@ export function ScoreboardHero({
                     </span>
                   )}
                   {scoreboard.requiredRunRate !== null && context?.status !== 'completed' && (
-                    <span className="font-mono tabular-nums">
-                      RRR <strong className="font-bold text-[#FCD34D]">{scoreboard.requiredRunRate.toFixed(2)}</strong>
+                    <span
+                      title="Required Run Rate (runs per over)"
+                      className="font-mono tabular-nums"
+                    >
+                      RRR{' '}
+                      <strong className="font-bold text-[#FCD34D]">
+                        {scoreboard.requiredRunRate.toFixed(2)}/ov
+                      </strong>
+                    </span>
+                  )}
+                  {projectedScore !== null && context?.status !== 'completed' && (
+                    <span
+                      title="Projected total at the current run rate"
+                      className="font-mono tabular-nums"
+                    >
+                      Proj <strong className="font-bold text-white">{projectedScore}</strong>
+                    </span>
+                  )}
+                  {partnership !== null && partnership.balls > 0 && (
+                    <span
+                      title={`Current partnership for wicket ${partnership.wicketNumber}`}
+                      className="font-mono tabular-nums"
+                    >
+                      P&apos;ship{' '}
+                      <strong className="font-bold text-[#74E0A8]">
+                        {partnership.runs}({partnership.balls})
+                      </strong>
                     </span>
                   )}
                 </div>
 
                 {context?.resultText && (
                   <p className="mt-2.5 text-xs font-semibold text-[#FCD34D] sm:text-[13px]">
-                    {context.resultText}
-                    {context.status === 'completed' ? ' Next match starting soon.' : ''}
+                    {context.resultText.replace(/\.$/, '')}
+                    {context.status === 'completed' ? '. Next match starting soon.' : '.'}
                   </p>
                 )}
                 {!context?.resultText && context?.status === 'completed' && (
@@ -374,15 +445,16 @@ export function ScoreboardHero({
             Recent
           </span>
           <div className="relative min-w-0 flex-1">
-            {currentInnBalls.length > 6 && (
+            {recentScrolledLeft && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-0 z-10 w-6 bg-gradient-to-r from-[#0C2119] to-transparent"
+                className="pointer-events-none absolute inset-y-0 left-0 z-10 w-5 bg-gradient-to-r from-[#0C2119] to-transparent"
               />
             )}
             <div
               ref={recentScrollRef}
-              className="flex items-center gap-1.5 overflow-x-auto py-1 pr-1 scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              onScroll={(e) => setRecentScrolledLeft(e.currentTarget.scrollLeft > 4)}
+              className="flex items-center gap-1.5 overflow-x-auto py-1 pl-0.5 pr-1 scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {currentInnBalls.length === 0 ? (
                 <span className="text-xs text-[#9CB0A5]">Waiting for first delivery...</span>

@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test:unit": "tsx --test src/shared/cricket.test.ts src/shared/chat-sync.test.ts"
+    "test:unit": "tsx --test src/shared/cricket.test.ts src/shared/chat-sync.test.ts src/shared/match-analytics.test.ts src/shared/tournament.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
