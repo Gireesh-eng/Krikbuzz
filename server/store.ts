@@ -96,11 +96,6 @@ interface DatabaseSchema {
   };
 }
 
-export const TEAM_A_SQUAD = getTeamSquadNames('India');
-export const TEAM_B_SQUAD = getTeamSquadNames('Australia');
-export const TEAM_A_BOWLERS = getTeamBowlers('India');
-export const TEAM_B_BOWLERS = getTeamBowlers('Australia');
-
 export class ConflictError extends Error {
   statusCode = 409;
 }
