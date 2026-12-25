@@ -17,6 +17,8 @@ interface ChatPanelProps {
   onOptimisticMessage: (msg: ChatMessage) => void;
   onMessageConfirmed: (tempId: number, serverMsg: ChatMessage) => void;
   onMessageFailed: (tempId: number) => void;
+  draft?: string;
+  onDraftChange?: (next: string) => void;
   compact?: boolean;
 }
 
@@ -58,9 +60,20 @@ export function ChatPanel({
   onOptimisticMessage,
   onMessageConfirmed,
   onMessageFailed,
+  draft,
+  onDraftChange,
   compact = false,
 }: ChatPanelProps) {
-  const [text, setText] = useState('');
+  const [localText, setLocalText] = useState('');
+  const text = draft !== undefined ? draft : localText;
+  const setText = (next: string | ((prev: string) => string)) => {
+    const resolved = typeof next === 'function' ? next(text) : next;
+    if (onDraftChange) {
+      onDraftChange(resolved);
+    } else {
+      setLocalText(resolved);
+    }
+  };
   const [error, setError] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -114,11 +127,19 @@ export function ChatPanel({
     return () => clearInterval(t);
   }, [cooldown]);
 
+  const fanMessageCount = useMemo(
+    () => messages.filter((m) => m.kind !== 'system').length,
+    [messages]
+  );
+
   const groupedMessages = useMemo(() => {
     return messages.map((msg, idx) => {
+      if (msg.kind === 'system') {
+        return { msg, groupedWithPrev: false };
+      }
       const prev = messages[idx - 1];
       let groupedWithPrev = false;
-      if (prev && prev.userId === msg.userId) {
+      if (prev && prev.kind !== 'system' && prev.userId === msg.userId) {
         const dt = Math.abs(new Date(msg.createdAt).getTime() - new Date(prev.createdAt).getTime());
         groupedWithPrev = Number.isFinite(dt) && dt < 3 * 60 * 1000;
       }
@@ -208,8 +229,8 @@ export function ChatPanel({
             Match Chat
           </h2>
         </div>
-        <span className="rounded-full bg-[#F4F4F6] px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[#5E636E]">
-          {messages.length}
+        <span className="font-mono text-xs font-semibold tabular-nums text-[#5F6672]">
+          {fanMessageCount}
         </span>
       </div>
 
@@ -222,7 +243,7 @@ export function ChatPanel({
         >
           {groupedMessages.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center px-5 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F4F4F6] text-[#8A8F98]">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F4F4F6] text-[#5F6672]">
                 <ChatCircleText size={24} weight="duotone" />
               </div>
               <p className="mt-3 text-sm font-bold text-[#1C1C1C]">Start the banter</p>
@@ -233,6 +254,23 @@ export function ChatPanel({
           ) : (
             <div className="space-y-0.5">
               {groupedMessages.map(({ msg, groupedWithPrev }) => {
+                if (msg.kind === 'system') {
+                  return (
+                    <div
+                      key={msg.id}
+                      role="separator"
+                      aria-label={msg.text}
+                      className="my-3 flex items-center gap-2.5 px-1"
+                    >
+                      <span className="h-px flex-1 bg-black/10" aria-hidden="true" />
+                      <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-[#0D5C3E]">
+                        <span className="h-1.5 w-1.5 rounded-full bg-[#0D5C3E]" aria-hidden="true" />
+                        {msg.text}
+                      </span>
+                      <span className="h-px flex-1 bg-black/10" aria-hidden="true" />
+                    </div>
+                  );
+                }
                 const isMine = user?.id === msg.userId;
                 return (
                   <div
@@ -263,7 +301,7 @@ export function ChatPanel({
                           >
                             {msg.userName}
                           </span>
-                          <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#8A8F98]">
+                          <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#5F6672]">
                             {formatTime(msg.createdAt)}
                           </span>
                         </div>
@@ -306,7 +344,7 @@ export function ChatPanel({
                 type="button"
                 disabled={cooldown > 0}
                 onClick={() => sendText(item.text, true)}
-                className="kb-chip min-h-[28px] px-2.5 py-1 text-[11px] font-semibold"
+                className="kb-chip min-h-[34px] px-3 py-1 text-[11px] font-semibold"
               >
                 {item.label}
               </button>
@@ -340,7 +378,7 @@ export function ChatPanel({
                 className="kb-field min-h-[40px] rounded-full bg-white py-1.5 pl-4 pr-11 text-[13px]"
               />
               {text.length >= 220 && (
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[10px] tabular-nums text-[#8A8F98]">
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[10px] tabular-nums text-[#5F6672]">
                   {300 - text.length}
                 </span>
               )}
@@ -349,7 +387,7 @@ export function ChatPanel({
               type="submit"
               disabled={cooldown > 0 || !text.trim()}
               aria-label="Send message"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0D5C3E] text-white transition-all hover:bg-[#106c49] active:scale-90 disabled:opacity-35"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0D5C3E] text-white transition-[background-color,transform] hover:bg-[#14734D] active:scale-95 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1A1D21]"
             >
               <PaperPlaneTilt size={16} weight="fill" />
             </button>

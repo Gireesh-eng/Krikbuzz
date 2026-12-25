@@ -528,8 +528,23 @@ async function startServer(): Promise<void> {
         res.status(400).json({ error: 'Please enter a valid question.' });
         return;
       }
-      const result = await answerMatchQuestion(parsed.data.question, context);
-      res.status(200).json({ answer: result.answer, grounded: result.grounded });
+      const db = getDb();
+      const [tournament, allBalls] = await Promise.all([
+        matchId === 'demo' ? db.getTournament() : Promise.resolve(null),
+        db.getAllBallsForMatch(matchId),
+      ]);
+      const result = await answerMatchQuestion(
+        parsed.data.question,
+        context,
+        tournament,
+        allBalls
+      );
+      res.status(200).json({
+        answer: result.answer,
+        grounded: result.grounded,
+        scope: result.scope,
+        clarifyingOptions: result.clarifyingOptions,
+      });
     } catch (err) {
       next(err);
     }

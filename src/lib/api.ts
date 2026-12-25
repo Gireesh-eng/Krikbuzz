@@ -10,6 +10,7 @@ import type {
   PublicUser,
 } from '../shared/types';
 import type { TournamentState } from '../shared/tournament';
+import type { AskScope } from '../shared/tournament-qa';
 
 export class ApiError extends Error {
   status: number;
@@ -159,7 +160,12 @@ export const api = {
   askMatch(
     matchId: string,
     question: string
-  ): Promise<{ answer: string; grounded: boolean }> {
+  ): Promise<{
+    answer: string;
+    grounded: boolean;
+    scope?: AskScope;
+    clarifyingOptions?: string[];
+  }> {
     return request(`/api/matches/${encodeURIComponent(matchId)}/ask`, {
       method: 'POST',
       body: JSON.stringify({ question }),

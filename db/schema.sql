@@ -106,5 +106,5 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
 
 -- Seed demo match (India vs Australia)
 INSERT INTO matches (id, title, team_a, team_b, status, current_innings, max_overs, loop_count, striker, non_striker, bowler, next_batter_idx, last_bowler_idx)
-VALUES ('demo', 'India vs Australia — T20 Live', 'India', 'Australia', 'live', 1, 5, 1, 'R. Sharma', 'S. Gill', 'M. Starc', 2, 0)
+VALUES ('demo', 'India vs Australia — T5 Live', 'India', 'Australia', 'live', 1, 5, 1, 'R. Sharma', 'S. Gill', 'M. Starc', 2, 0)
 ON CONFLICT (id) DO NOTHING;

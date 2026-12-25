@@ -15,8 +15,16 @@ function outcomeStampStyle(ball: BallRecord): string {
   if (ball.runsBatter === 6) return 'bg-[#2563EB] text-white';
   if (ball.runsBatter === 4) return 'bg-[#D97706] text-white';
   if (ball.extraType === 'wide' || ball.extraType === 'no-ball') return 'bg-[#EFEFF2] text-[#3F434A]';
-  if (ball.totalRuns === 0) return 'bg-[#F4F4F6] text-[#8A8F98]';
+  if (ball.totalRuns === 0) return 'bg-[#EEF0F3] text-[#4A515D]';
   return 'bg-[#E7F4ED] text-[#0D5C3E]';
+}
+
+function outcomeAriaLabel(ball: BallRecord): string {
+  if (ball.isWicket) return 'Wicket';
+  if (ball.extraType === 'wide') return `${ball.totalRuns} wide`;
+  if (ball.extraType === 'no-ball') return `${ball.totalRuns} no ball`;
+  if (ball.totalRuns === 0) return 'Dot ball';
+  return `${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'}`;
 }
 
 const FILTER_OPTIONS: Array<{ key: FeedFilter; label: string }> = [
@@ -64,7 +72,7 @@ export function FeedView({ balls, inningsSummaries, loading }: FeedViewProps) {
             <h2 className="font-display text-base font-extrabold tracking-[-0.02em] text-[#0B3A27]">
               Innings {summary.innings} Summary
             </h2>
-            <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-bold text-[#0D5C3E]">
+            <span className="text-[11px] font-semibold text-[#0D5C3E]">
               Key takeaways
             </span>
           </div>
@@ -105,7 +113,7 @@ export function FeedView({ balls, inningsSummaries, loading }: FeedViewProps) {
           })}
         </div>
 
-        <span className="shrink-0 font-mono text-xs font-medium tabular-nums text-[#8A8F98]">
+        <span className="shrink-0 font-mono text-xs font-medium tabular-nums text-[#5F6672]">
           {orderedDesc.length} balls
         </span>
       </div>
@@ -149,15 +157,16 @@ export function FeedView({ balls, inningsSummaries, loading }: FeedViewProps) {
                     </li>
                   )}
                   <li
-                    className={`grid grid-cols-[44px_1fr] items-start gap-3 px-4 py-3.5 transition-colors sm:grid-cols-[52px_1fr] sm:px-5 ${
+                    className={`grid grid-cols-[44px_1fr] items-start gap-3 px-4 py-3.5 sm:grid-cols-[52px_1fr] sm:px-5 ${
                       ball.isWicket ? 'bg-[#FFF1F2]/75' : 'hover:bg-[#FAFAFC]'
                     }`}
                   >
                     <div className="flex flex-col items-center gap-1.5">
-                      <span className="font-mono text-[11px] font-semibold tabular-nums text-[#696969]">
+                      <span className="font-mono text-[11px] font-semibold tabular-nums text-[#5F6672]">
                         {overDisplay}
                       </span>
                       <span
+                        aria-label={outcomeAriaLabel(ball)}
                         className={`inline-flex h-7 min-w-[30px] items-center justify-center rounded-lg px-1.5 font-mono text-xs font-bold tabular-nums ${outcomeStampStyle(ball)}`}
                       >
                         {formatBallBadge(ball)}

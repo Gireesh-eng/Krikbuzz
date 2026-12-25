@@ -644,7 +644,11 @@ export class DataStore {
 
     this.data.balls = this.data.balls.filter((b) => b.matchId !== matchId);
     this.data.predictions = this.data.predictions.filter((p) => p.matchId !== matchId);
-    this.data.chatMessages = this.data.chatMessages.filter((m) => m.matchId !== matchId);
+    const otherChat = this.data.chatMessages.filter((m) => m.matchId !== matchId);
+    const retainedMatchChat = this.data.chatMessages
+      .filter((m) => m.matchId === matchId)
+      .slice(-100);
+    this.data.chatMessages = [...otherChat, ...retainedMatchChat];
     this.data.inningsSummaries = this.data.inningsSummaries.filter((s) => s.matchId !== matchId);
 
     const nextTeamA = opts?.teamA ?? match.teamA;

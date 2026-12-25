@@ -288,9 +288,18 @@ class MatchSimulator {
       target,
     });
 
+    const batterRunsAfter =
+      currentInnBalls
+        .filter((b) => b.batter === batter)
+        .reduce((sum, b) => sum + b.runsBatter, 0) + outcome.runsBatter;
+
     const deterministicComment = buildDeterministicCommentary({
+      seq: nextSeq,
+      innings: match.currentInnings,
       over,
       ballInOver,
+      maxOvers: match.maxOvers,
+      isLegal: outcome.isLegal,
       batter,
       bowler,
       runsBatter: outcome.runsBatter,
@@ -299,6 +308,8 @@ class MatchSimulator {
       totalRuns,
       isWicket: outcome.isWicket,
       wicketType: outcome.wicketType,
+      scoreboard,
+      batterRunsAfter,
     });
 
     const ball: BallRecord = {

@@ -122,12 +122,80 @@ export interface TournamentStanding {
   qualified: boolean;
 }
 
+export interface ArchivedBatterLeader {
+  name: string;
+  team: string;
+  runs: number;
+  matches: number;
+  hsLabel: string;
+  strikeRate: number;
+  fours: number;
+  sixes: number;
+}
+
+export interface ArchivedBowlerLeader {
+  name: string;
+  team: string;
+  wickets: number;
+  matches: number;
+  bestLabel: string;
+  economy: number | null;
+}
+
+export interface ArchivedFixtureResult {
+  order: number;
+  stage: 'group' | 'semis' | 'final';
+  stageLabel: string;
+  venue: string;
+  teamA: TeamName;
+  teamB: TeamName;
+  teamAScore: string;
+  teamBScore: string;
+  winner: TeamName | 'Tie';
+  summary: string;
+}
+
+export interface ArchivedStandingRow {
+  team: TeamName;
+  played: number;
+  won: number;
+  lost: number;
+  tied: number;
+  points: number;
+  nrr: number;
+  qualified: boolean;
+}
+
+export interface ArchivedSeasonRecords {
+  highestScore: { name: string; team: string; runs: number; hsLabel: string; strikeRate: number } | null;
+  mostSixes: { name: string; team: string; sixes: number; runs: number } | null;
+  mostFours: { name: string; team: string; fours: number; runs: number } | null;
+  mostBoundaries: { name: string; team: string; fours: number; sixes: number; boundaries: number } | null;
+  bestStrikeRate: { name: string; team: string; strikeRate: number; runs: number } | null;
+  bestEconomy: { name: string; team: string; economy: number; wickets: number; bestLabel: string } | null;
+  bestFigures: { name: string; team: string; bestLabel: string; wickets: number; economy: number | null } | null;
+  highestTeamTotal: { team: TeamName; runs: number; wickets: number; overs: string; opponent: TeamName; stageLabel: string } | null;
+  lowestTeamTotal: { team: TeamName; runs: number; wickets: number; overs: string; opponent: TeamName; stageLabel: string } | null;
+}
+
 export interface ChampionRecord {
   season: number;
   champion: TeamName;
   runnerUp: TeamName;
   summary: string;
   completedAt: string;
+  orangeCap?: ArchivedBatterLeader | null;
+  purpleCap?: ArchivedBowlerLeader | null;
+  topBatters?: ArchivedBatterLeader[];
+  topBowlers?: ArchivedBowlerLeader[];
+  finalScorecard?: ArchivedFixtureResult | null;
+  semiFinals?: ArchivedFixtureResult[];
+  matchResults?: ArchivedFixtureResult[];
+  finalStandings?: {
+    groupA: ArchivedStandingRow[];
+    groupB: ArchivedStandingRow[];
+  };
+  records?: ArchivedSeasonRecords;
 }
 
 export interface TournamentState {
@@ -382,7 +450,7 @@ export function createInitialTournament(
 
   return {
     id: 'champions-t20',
-    name: 'Champions T20 Cup',
+    name: 'Champions T5 Cup',
     season,
     stage: 'group',
     currentFixtureId: fixtures[0].id,
@@ -531,27 +599,6 @@ export function recordFixtureResult(
   let runnerUp = state.runnerUp;
   let pastChampions = [...state.pastChampions];
 
-  if (current.stage === 'final') {
-    stage = 'completed';
-    const winner = result.winner === 'Tie' ? result.teamA : result.winner;
-    const loser = winner === result.teamA ? result.teamB : result.teamA;
-    champion = winner;
-    runnerUp = loser;
-    pastChampions = [
-      {
-        season: state.season,
-        champion: winner,
-        runnerUp: loser,
-        summary: result.summary,
-        completedAt: new Date().toISOString(),
-      },
-      ...pastChampions,
-    ].slice(0, 12);
-  } else {
-    const nextUpcoming = fixtures.find((f) => f.status === 'upcoming');
-    stage = nextUpcoming ? nextUpcoming.stage : 'completed';
-  }
-
   const playerStats =
     matchBalls && matchBalls.length > 0
       ? mergeMatchBallsIntoSeasonStats(
@@ -561,6 +608,226 @@ export function recordFixtureResult(
           result.teamB
         )
       : state.playerStats ?? { batters: {}, bowlers: {} };
+
+  if (current.stage === 'final') {
+    stage = 'completed';
+    const winner = result.winner === 'Tie' ? result.teamA : result.winner;
+    const loser = winner === result.teamA ? result.teamB : result.teamA;
+    champion = winner;
+    runnerUp = loser;
+
+    const finalBatters: ArchivedBatterLeader[] = Object.values(playerStats.batters)
+      .map((b) => ({
+        name: b.name,
+        team: b.team,
+        runs: b.runs,
+        matches: b.matches,
+        hsLabel: `${b.highestScore}${b.highestNotOut ? '*' : ''}`,
+        strikeRate: b.ballsFaced > 0 ? Number(((b.runs / b.ballsFaced) * 100).toFixed(1)) : 0,
+        fours: b.fours,
+        sixes: b.sixes,
+      }))
+      .sort((a, b) => b.runs - a.runs || b.strikeRate - a.strikeRate);
+
+    const finalBowlers: ArchivedBowlerLeader[] = Object.values(playerStats.bowlers)
+      .map((b) => ({
+        name: b.name,
+        team: b.team,
+        wickets: b.wickets,
+        matches: b.matches,
+        bestLabel: `${b.bestWickets}/${b.bestRuns}`,
+        economy: b.legalBalls > 0 ? calculateRunRate(b.runsConceded, b.legalBalls) : null,
+      }))
+      .sort((a, b) => b.wickets - a.wickets || (a.economy ?? 99) - (b.economy ?? 99));
+
+    const matchResults: ArchivedFixtureResult[] = fixtures
+      .filter((f) => f.status === 'completed' && f.result && f.teamA && f.teamB)
+      .sort((a, b) => a.order - b.order)
+      .map((f) => {
+        const r = f.result!;
+        return {
+          order: f.order,
+          stage: f.stage,
+          stageLabel: f.stageLabel,
+          venue: f.venue,
+          teamA: f.teamA!,
+          teamB: f.teamB!,
+          teamAScore: `${r.teamARuns}/${r.teamAWickets} (${formatOvers(r.teamALegalBalls)})`,
+          teamBScore: `${r.teamBRuns}/${r.teamBWickets} (${formatOvers(r.teamBLegalBalls)})`,
+          winner: r.winner,
+          summary: r.summary,
+        };
+      });
+
+    const finalScorecard = matchResults.find((m) => m.stage === 'final') ?? null;
+    const semiFinals = matchResults.filter((m) => m.stage === 'semis');
+
+    const mapStanding = (rows: TournamentStanding[]): ArchivedStandingRow[] =>
+      rows.map((s) => ({
+        team: s.team,
+        played: s.played,
+        won: s.won,
+        lost: s.lost,
+        tied: s.tied,
+        points: s.points,
+        nrr: s.nrr,
+        qualified: s.qualified,
+      }));
+
+    // Build team total extremes across completed innings in this season
+    const teamTotals: Array<{
+      team: TeamName;
+      runs: number;
+      wickets: number;
+      overs: string;
+      opponent: TeamName;
+      stageLabel: string;
+      legalBalls: number;
+    }> = [];
+    for (const f of fixtures) {
+      if (f.status !== 'completed' || !f.result) continue;
+      const r = f.result;
+      if (r.teamALegalBalls > 0 || r.teamARuns > 0) {
+        teamTotals.push({
+          team: r.teamA,
+          runs: r.teamARuns,
+          wickets: r.teamAWickets,
+          overs: formatOvers(r.teamALegalBalls),
+          opponent: r.teamB,
+          stageLabel: f.stageLabel,
+          legalBalls: r.teamALegalBalls,
+        });
+      }
+      if (r.teamBLegalBalls > 0 || r.teamBRuns > 0) {
+        teamTotals.push({
+          team: r.teamB,
+          runs: r.teamBRuns,
+          wickets: r.teamBWickets,
+          overs: formatOvers(r.teamBLegalBalls),
+          opponent: r.teamA,
+          stageLabel: f.stageLabel,
+          legalBalls: r.teamBLegalBalls,
+        });
+      }
+    }
+    const highestTeam = [...teamTotals].sort((a, b) => b.runs - a.runs || a.wickets - b.wickets)[0] ?? null;
+    const lowestTeam = [...teamTotals].sort((a, b) => a.runs - b.runs || b.wickets - a.wickets)[0] ?? null;
+
+    const rawBatters = Object.values(playerStats.batters);
+    const rawBowlers = Object.values(playerStats.bowlers);
+
+    const hsRaw = [...rawBatters].sort(
+      (a, b) => b.highestScore - a.highestScore || Number(b.highestNotOut) - Number(a.highestNotOut) || b.runs - a.runs
+    )[0];
+    const sixesLead = [...finalBatters].sort((a, b) => b.sixes - a.sixes || b.runs - a.runs)[0];
+    const foursLead = [...finalBatters].sort((a, b) => b.fours - a.fours || b.runs - a.runs)[0];
+    const boundariesLead = [...finalBatters]
+      .sort((a, b) => b.fours + b.sixes - (a.fours + a.sixes) || b.runs - a.runs)[0];
+    const srLead = [...finalBatters]
+      .filter((b) => b.runs >= 10)
+      .sort((a, b) => b.strikeRate - a.strikeRate || b.runs - a.runs)[0] ?? finalBatters[0];
+    const econLead = [...rawBowlers]
+      .filter((b) => b.legalBalls >= 6)
+      .map((b) => ({
+        name: b.name,
+        team: b.team,
+        wickets: b.wickets,
+        bestLabel: `${b.bestWickets}/${b.bestRuns}`,
+        economy: calculateRunRate(b.runsConceded, b.legalBalls),
+      }))
+      .sort((a, b) => a.economy - b.economy || b.wickets - a.wickets)[0];
+    const figLead = [...rawBowlers]
+      .filter((b) => b.bestWickets > 0)
+      .sort((a, b) => b.bestWickets - a.bestWickets || a.bestRuns - b.bestRuns)[0];
+
+    const records: ArchivedSeasonRecords = {
+      highestScore: hsRaw && hsRaw.highestScore > 0
+        ? {
+            name: hsRaw.name,
+            team: hsRaw.team,
+            runs: hsRaw.highestScore,
+            hsLabel: `${hsRaw.highestScore}${hsRaw.highestNotOut ? '*' : ''}`,
+            strikeRate: hsRaw.ballsFaced > 0 ? Number(((hsRaw.runs / hsRaw.ballsFaced) * 100).toFixed(1)) : 0,
+          }
+        : null,
+      mostSixes: sixesLead && sixesLead.sixes > 0
+        ? { name: sixesLead.name, team: sixesLead.team, sixes: sixesLead.sixes, runs: sixesLead.runs }
+        : null,
+      mostFours: foursLead && foursLead.fours > 0
+        ? { name: foursLead.name, team: foursLead.team, fours: foursLead.fours, runs: foursLead.runs }
+        : null,
+      mostBoundaries: boundariesLead && boundariesLead.fours + boundariesLead.sixes > 0
+        ? {
+            name: boundariesLead.name,
+            team: boundariesLead.team,
+            fours: boundariesLead.fours,
+            sixes: boundariesLead.sixes,
+            boundaries: boundariesLead.fours + boundariesLead.sixes,
+          }
+        : null,
+      bestStrikeRate: srLead && srLead.runs > 0
+        ? { name: srLead.name, team: srLead.team, strikeRate: srLead.strikeRate, runs: srLead.runs }
+        : null,
+      bestEconomy: econLead
+        ? { name: econLead.name, team: econLead.team, economy: econLead.economy, wickets: econLead.wickets, bestLabel: econLead.bestLabel }
+        : null,
+      bestFigures: figLead
+        ? {
+            name: figLead.name,
+            team: figLead.team,
+            bestLabel: `${figLead.bestWickets}/${figLead.bestRuns}`,
+            wickets: figLead.bestWickets,
+            economy: figLead.legalBalls > 0 ? calculateRunRate(figLead.runsConceded, figLead.legalBalls) : null,
+          }
+        : null,
+      highestTeamTotal: highestTeam
+        ? {
+            team: highestTeam.team,
+            runs: highestTeam.runs,
+            wickets: highestTeam.wickets,
+            overs: highestTeam.overs,
+            opponent: highestTeam.opponent,
+            stageLabel: highestTeam.stageLabel,
+          }
+        : null,
+      lowestTeamTotal: lowestTeam
+        ? {
+            team: lowestTeam.team,
+            runs: lowestTeam.runs,
+            wickets: lowestTeam.wickets,
+            overs: lowestTeam.overs,
+            opponent: lowestTeam.opponent,
+            stageLabel: lowestTeam.stageLabel,
+          }
+        : null,
+    };
+
+    pastChampions = [
+      {
+        season: state.season,
+        champion: winner,
+        runnerUp: loser,
+        summary: result.summary,
+        completedAt: new Date().toISOString(),
+        orangeCap: finalBatters.length > 0 && finalBatters[0].runs > 0 ? finalBatters[0] : null,
+        purpleCap: finalBowlers.length > 0 && finalBowlers[0].wickets > 0 ? finalBowlers[0] : null,
+        topBatters: finalBatters.slice(0, 5),
+        topBowlers: finalBowlers.slice(0, 5),
+        finalScorecard,
+        semiFinals,
+        matchResults,
+        finalStandings: {
+          groupA: mapStanding(groupAStandings),
+          groupB: mapStanding(groupBStandings),
+        },
+        records,
+      },
+      ...pastChampions,
+    ].slice(0, 30);
+  } else {
+    const nextUpcoming = fixtures.find((f) => f.status === 'upcoming');
+    stage = nextUpcoming ? nextUpcoming.stage : 'completed';
+  }
 
   return {
     ...state,

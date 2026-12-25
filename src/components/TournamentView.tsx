@@ -59,7 +59,11 @@ function GroupTable({
                       </span>
                       <span className="text-[13px] font-bold text-[#1C1C1C]">{row.team}</span>
                       {row.qualified && (
-                        <span className="rounded bg-[#0D5C3E]/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#0D5C3E]">
+                        <span
+                          title="Qualified for semi-finals"
+                          aria-label="Qualified for semi-finals"
+                          className="rounded bg-[#0D5C3E]/12 px-1.5 py-0.5 text-[10px] font-bold text-[#0D5C3E]"
+                        >
                           Q
                         </span>
                       )}
@@ -82,18 +86,20 @@ function GroupTable({
                   </td>
                   <td className="px-4 py-2.5 text-right sm:px-5">
                     {row.form.length === 0 ? (
-                      <span className="font-mono text-[11px] text-[#8C929C]">-</span>
+                      <span className="font-mono text-[11px] text-[#5F6672]">-</span>
                     ) : (
                       <div className="inline-flex items-center gap-1">
                         {row.form.slice(-5).map((res, idx) => (
                           <span
                             key={`${row.team}-f-${idx}`}
+                            title={res === 'W' ? 'Win' : res === 'L' ? 'Loss' : 'Tie'}
+                            aria-label={res === 'W' ? 'Win' : res === 'L' ? 'Loss' : 'Tie'}
                             className={`inline-flex h-5 w-5 items-center justify-center rounded font-mono text-[10px] font-bold ${
                               res === 'W'
                                 ? 'bg-[#0D5C3E] text-white'
                                 : res === 'L'
-                                ? 'bg-[#E23744] text-white'
-                                : 'bg-[#F59E0B] text-[#1C1C1C]'
+                                ? 'bg-[#D92D3A] text-white'
+                                : 'bg-[#F59E0B] text-[#1A1D21]'
                             }`}
                           >
                             {res}
@@ -185,7 +191,7 @@ export function TournamentView({ tournament }: TournamentViewProps) {
               {tournament.name}, Season {tournament.season}
             </h3>
           </div>
-          <span className="rounded-full bg-[#EFF8F3] px-2.5 py-1 font-mono text-[11px] font-bold tabular-nums text-[#0D5C3E]">
+          <span className="font-mono text-xs font-bold tabular-nums text-[#0D5C3E]">
             {completedCount}/{tournament.fixtures.length} played
           </span>
         </div>
@@ -305,13 +311,10 @@ export function TournamentView({ tournament }: TournamentViewProps) {
         <section className="kb-sheet p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-display text-sm font-extrabold text-[#1C1C1C]">Past Champions</h3>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-[#9A5B00]">
               {Object.entries(trophyCounts).map(([team, count]) => (
-                <span
-                  key={team}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-bold text-[#92400E]"
-                >
-                  <Crown size={11} weight="fill" aria-hidden="true" />
+                <span key={team} className="inline-flex items-center gap-1 tabular-nums">
+                  <Crown size={12} weight="fill" aria-hidden="true" />
                   {team} {count}
                 </span>
               ))}
@@ -358,10 +361,10 @@ export function TournamentView({ tournament }: TournamentViewProps) {
                 type="button"
                 aria-pressed={stageFilter === opt.key}
                 onClick={() => setStageFilter(opt.key)}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                className={`min-h-[36px] rounded-lg px-3 text-[11px] font-bold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] ${
                   stageFilter === opt.key
                     ? 'bg-[#0B1F17] text-white'
-                    : 'bg-[#F4F4F6] text-[#5E636E] hover:text-[#1C1C1C]'
+                    : 'bg-[#F4F4F6] text-[#4A515D] hover:text-[#1A1D21]'
                 }`}
               >
                 {opt.label}

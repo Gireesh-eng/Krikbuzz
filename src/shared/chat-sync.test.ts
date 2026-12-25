@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { ChatMessage } from './types';
 import {
+  appendMatchTransitionDivider,
   appendOptimisticMessage,
   confirmOptimisticMessage,
+  mergeHydratedChatMessages,
   mergeIncomingChatMessage,
   removeOptimisticMessage,
 } from './chat-sync';
@@ -70,4 +72,77 @@ test('two identical quick reactions stay separate when sent back-to-back', () =>
     s3.map((m) => m.id),
     [101, 102]
   );
+});
+
+test('match transition divider preserves chat history and skips empty or duplicate transitions', () => {
+  assert.deepEqual(
+    appendMatchTransitionDivider([], 'demo', 'New match live: Australia vs Pakistan'),
+    []
+  );
+
+  const withDivider = appendMatchTransitionDivider(
+    [baseMsg],
+    'demo',
+    'New match live: Australia vs Pakistan',
+    '2026-12-21T10:05:00.000Z'
+  );
+  assert.equal(withDivider.length, 2);
+  assert.equal(withDivider[0].id, 10);
+  assert.equal(withDivider[1].kind, 'system');
+  assert.equal(withDivider[1].text, 'New match live: Australia vs Pakistan');
+
+  // Repeating identical divider does not spam chat
+  const deduped = appendMatchTransitionDivider(
+    withDivider,
+    'demo',
+    'New match live: Australia vs Pakistan',
+    '2026-12-21T10:05:05.000Z'
+  );
+  assert.equal(deduped.length, 2);
+});
+
+test('mergeHydratedChatMessages keeps system dividers and pending optimistic messages in order', () => {
+  const afterDivider = appendMatchTransitionDivider(
+    [baseMsg],
+    'demo',
+    'New match live: Australia vs Pakistan',
+    '2026-12-21T10:05:00.000Z'
+  );
+  const optimistic: ChatMessage = {
+    ...baseMsg,
+    id: -555,
+    text: 'New match hype!',
+    createdAt: '2026-12-21T10:06:00.000Z',
+  };
+  const current = appendOptimisticMessage(afterDivider, optimistic);
+  const serverHistory: ChatMessage[] = [
+    baseMsg,
+    {
+      ...baseMsg,
+      id: 11,
+      userId: 'u-2',
+      userName: 'Aarav',
+      text: 'Great last match!',
+      createdAt: '2026-12-21T10:04:00.000Z',
+    },
+  ];
+
+  const merged = mergeHydratedChatMessages(current, serverHistory);
+  assert.equal(merged.length, 4);
+  assert.deepEqual(
+    merged.map((m) => m.kind === 'system' ? 'DIVIDER' : m.id),
+    [10, 11, 'DIVIDER', -555]
+  );
+
+  // Incoming WS messages never accidentally overwrite a system divider
+  const incomingAfterReset: ChatMessage = {
+    ...baseMsg,
+    id: 12,
+    userId: 'system',
+    text: 'New match live: Australia vs Pakistan',
+    createdAt: '2026-12-21T10:06:30.000Z',
+  };
+  const afterWs = mergeIncomingChatMessage(merged, incomingAfterReset);
+  assert.equal(afterWs.length, 5);
+  assert.equal(afterWs.filter((m) => m.kind === 'system').length, 1);
 });

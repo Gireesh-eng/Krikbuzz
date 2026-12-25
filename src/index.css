@@ -5,39 +5,78 @@
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* Zomato Sushi-inspired clean neutral scaffolding + live cricket accents */
+  /* Clean neutral scaffolding + live cricket semantic tokens */
   --color-canvas: #f4f4f6;
   --color-sheet: #ffffff;
   --color-surface-soft: #f8f8fa;
-  --color-rule: rgba(0, 0, 0, 0.14);
-  --color-rule-soft: rgba(0, 0, 0, 0.09);
-  --color-ink: #1c1c1c;
-  --color-ink-secondary: #5e636e;
-  --color-ink-muted: #8a8f98;
+  --color-surface-tint: #eef0f3;
+  --color-rule: rgba(16, 24, 32, 0.12);
+  --color-rule-soft: rgba(16, 24, 32, 0.08);
+  --color-ink: #1a1d21;
+  --color-ink-secondary: #4a515d;
+  --color-ink-muted: #5f6672;
   --color-brand: #0d5c3e;
-  --color-brand-bright: #16794b;
-  --color-live: #e23744;
+  --color-brand-bright: #14734d;
+  --color-brand-soft: #eaf4ef;
+  --color-live: #d92d3a;
+  --color-live-soft: #fef1f2;
+  --color-warning: #9a5b00;
+  --color-warning-soft: #fff6e5;
+  --color-info: #1d4ed8;
+  --color-info-soft: #eff6ff;
   --color-pavilion: #0b1f17;
+  --color-focus: #0d5c3e;
+
+  --radius-sheet: 16px;
+  --radius-panel: 12px;
+  --radius-control: 10px;
 }
 
 :root {
-  --ease-sushi: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-sushi: var(--ease-ui);
   --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --shadow-sheet: 0 1px 2px rgba(16, 24, 32, 0.05);
+  --shadow-menu: 0 16px 36px -12px rgba(16, 24, 32, 0.22);
 }
 
 @layer base {
   html {
-    background-color: #f4f4f6;
-    color: #1c1c1c;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
   body {
-    min-height: 100dvh;
-    overflow-x: hidden;
-    background-color: #f4f4f6;
+    min-height: 100vh;
+    background-color: var(--color-canvas);
+  }
+
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  summary,
+  [role="tab"] {
+    outline-color: var(--color-focus);
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible,
+  [role="tab"]:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
   }
 
   .tabular-nums {
@@ -46,62 +85,62 @@
 }
 
 @layer components {
-  /* Sushi elevated white card — soft radius, whisper shadow, hairline border */
+  /* Single-elevation card surface */
   .kb-sheet {
-    background-color: #ffffff;
-    border: 1px solid rgba(0, 0, 0, 0.13);
-    border-radius: 16px;
-    box-shadow: 0 2px 10px -4px rgba(0, 0, 0, 0.09);
+    background-color: var(--color-sheet);
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-sheet);
+    box-shadow: var(--shadow-sheet);
   }
 
   .kb-menu {
-    background-color: #ffffff;
-    border: 1px solid rgba(0, 0, 0, 0.16);
+    background-color: var(--color-sheet);
+    border: 1px solid rgba(16, 24, 32, 0.16);
     border-radius: 14px;
-    box-shadow: 0 18px 42px -12px rgba(28, 28, 28, 0.22);
-    animation: kb-pop 180ms var(--ease-sushi) both;
+    box-shadow: var(--shadow-menu);
+    animation: kb-pop 180ms var(--ease-ui) both;
   }
 
-  /* Sushi tactile filter chip */
+  /* Interactive filter chip button */
   .kb-chip {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.375rem;
     min-height: 36px;
-    padding: 0.4rem 0.9rem;
+    padding: 0.45rem 0.9rem;
     border-radius: 9999px;
     font-size: 0.75rem;
     font-weight: 600;
     line-height: 1;
-    border: 1px solid rgba(0, 0, 0, 0.15);
-    background-color: #ffffff;
-    color: #2f333a;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-    transition: all 160ms var(--ease-sushi);
+    border: 1px solid rgba(16, 24, 32, 0.16);
+    background-color: var(--color-sheet);
+    color: #2f3540;
+    box-shadow: 0 1px 2px rgba(16, 24, 32, 0.04);
+    transition: background-color 150ms var(--ease-ui), border-color 150ms var(--ease-ui), color 150ms var(--ease-ui), transform 120ms var(--ease-ui), box-shadow 150ms var(--ease-ui);
     white-space: nowrap;
     flex-shrink: 0;
   }
 
   .kb-chip:hover:not(:disabled) {
-    border-color: rgba(0, 0, 0, 0.3);
+    border-color: rgba(16, 24, 32, 0.32);
     background-color: #fafafc;
   }
 
   .kb-chip:active:not(:disabled) {
-    transform: scale(0.96);
+    transform: scale(0.97);
   }
 
   .kb-chip-active {
-    background-color: #1c1c1c;
-    border-color: #1c1c1c;
+    background-color: var(--color-ink);
+    border-color: var(--color-ink);
     color: #ffffff;
-    box-shadow: 0 4px 12px -4px rgba(28, 28, 28, 0.3);
+    box-shadow: 0 4px 12px -4px rgba(16, 24, 32, 0.28);
   }
 
   .kb-chip-active:hover:not(:disabled) {
-    background-color: #2c2e33;
-    border-color: #2c2e33;
+    background-color: #2c3138;
+    border-color: #2c3138;
   }
 
   /* Primary solid ink CTA */
@@ -110,22 +149,22 @@
     align-items: center;
     justify-content: center;
     gap: 0.45rem;
-    min-height: 42px;
-    padding: 0.55rem 1.15rem;
-    border-radius: 10px;
+    min-height: 40px;
+    padding: 0.55rem 1.1rem;
+    border-radius: var(--radius-control);
     font-size: 0.8125rem;
     font-weight: 700;
     line-height: 1;
     color: #ffffff;
-    background-color: #1c1c1c;
-    transition: background-color 150ms var(--ease-sushi), transform 120ms var(--ease-sushi), box-shadow 150ms var(--ease-sushi);
+    background-color: var(--color-ink);
+    transition: background-color 150ms var(--ease-ui), transform 120ms var(--ease-ui), box-shadow 150ms var(--ease-ui);
     white-space: nowrap;
     flex-shrink: 0;
   }
 
   .kb-btn-ink:hover:not(:disabled) {
-    background-color: #2c2e33;
-    box-shadow: 0 6px 16px -6px rgba(28, 28, 28, 0.35);
+    background-color: #2c3138;
+    box-shadow: 0 6px 16px -6px rgba(16, 24, 32, 0.34);
   }
 
   .kb-btn-ink:active:not(:disabled) {
@@ -133,16 +172,16 @@
   }
 
   .kb-btn-ink:focus-visible {
-    outline: 2px solid #0d5c3e;
+    outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }
 
   .kb-btn-ink:disabled {
-    opacity: 0.42;
+    opacity: 0.46;
     cursor: not-allowed;
   }
 
-  /* Primary live cricket green CTA (Zomato Proceed-style thumb action) */
+  /* Primary turf green CTA */
   .kb-btn-turf {
     display: inline-flex;
     align-items: center;
@@ -150,20 +189,20 @@
     gap: 0.45rem;
     min-height: 44px;
     padding: 0.6rem 1.25rem;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
     font-size: 0.84rem;
     font-weight: 700;
     line-height: 1;
     color: #ffffff;
-    background-color: #0d5c3e;
-    transition: background-color 150ms var(--ease-sushi), transform 120ms var(--ease-sushi), box-shadow 150ms var(--ease-sushi);
+    background-color: var(--color-brand);
+    transition: background-color 150ms var(--ease-ui), transform 120ms var(--ease-ui), box-shadow 150ms var(--ease-ui);
     white-space: nowrap;
     flex-shrink: 0;
   }
 
   .kb-btn-turf:hover:not(:disabled) {
-    background-color: #106c49;
-    box-shadow: 0 8px 20px -8px rgba(13, 92, 62, 0.55);
+    background-color: var(--color-brand-bright);
+    box-shadow: 0 8px 20px -8px rgba(13, 92, 62, 0.5);
   }
 
   .kb-btn-turf:active:not(:disabled) {
@@ -171,12 +210,12 @@
   }
 
   .kb-btn-turf:focus-visible {
-    outline: 2px solid #1c1c1c;
+    outline: 2px solid var(--color-ink);
     outline-offset: 2px;
   }
 
   .kb-btn-turf:disabled {
-    opacity: 0.42;
+    opacity: 0.46;
     cursor: not-allowed;
   }
 
@@ -188,21 +227,21 @@
     gap: 0.4rem;
     min-height: 40px;
     padding: 0.5rem 0.95rem;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
     font-size: 0.8125rem;
     font-weight: 600;
     line-height: 1;
-    color: #1c1c1c;
-    background-color: #ffffff;
-    border: 1px solid rgba(0, 0, 0, 0.18);
-    transition: border-color 150ms var(--ease-sushi), background-color 150ms var(--ease-sushi), transform 120ms var(--ease-sushi);
+    color: var(--color-ink);
+    background-color: var(--color-sheet);
+    border: 1px solid rgba(16, 24, 32, 0.18);
+    transition: border-color 150ms var(--ease-ui), background-color 150ms var(--ease-ui), color 150ms var(--ease-ui), transform 120ms var(--ease-ui);
     white-space: nowrap;
     flex-shrink: 0;
   }
 
   .kb-btn-outline:hover:not(:disabled) {
-    background-color: #f8f8fa;
-    border-color: rgba(0, 0, 0, 0.34);
+    background-color: var(--color-surface-soft);
+    border-color: rgba(16, 24, 32, 0.34);
   }
 
   .kb-btn-outline:active:not(:disabled) {
@@ -210,47 +249,47 @@
   }
 
   .kb-btn-outline:focus-visible {
-    outline: 2px solid #0d5c3e;
+    outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }
 
   .kb-btn-outline:disabled {
-    opacity: 0.45;
+    opacity: 0.46;
     cursor: not-allowed;
   }
 
-  /* Sushi input field */
+  /* Clean form input field */
   .kb-field {
     width: 100%;
     min-height: 44px;
     padding: 0.6rem 0.9rem;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
     font-size: 0.875rem;
-    color: #1c1c1c;
-    background-color: #f8f8fa;
-    border: 1px solid rgba(0, 0, 0, 0.15);
-    transition: border-color 160ms var(--ease-sushi), background-color 160ms var(--ease-sushi), box-shadow 160ms var(--ease-sushi);
+    color: var(--color-ink);
+    background-color: var(--color-surface-soft);
+    border: 1px solid rgba(16, 24, 32, 0.16);
+    transition: border-color 150ms var(--ease-ui), background-color 150ms var(--ease-ui), box-shadow 150ms var(--ease-ui);
   }
 
   .kb-field::placeholder {
-    color: #8a8f98;
+    color: var(--color-ink-muted);
   }
 
   .kb-field:hover:not(:disabled) {
-    border-color: rgba(0, 0, 0, 0.28);
-    background-color: #ffffff;
+    border-color: rgba(16, 24, 32, 0.3);
+    background-color: var(--color-sheet);
   }
 
   .kb-field:focus {
     outline: none;
-    background-color: #ffffff;
-    border-color: #0d5c3e;
-    box-shadow: 0 0 0 3px rgba(13, 92, 62, 0.12);
+    background-color: var(--color-sheet);
+    border-color: var(--color-brand);
+    box-shadow: 0 0 0 3px rgba(13, 92, 62, 0.14);
   }
 
   .kb-field:disabled {
-    background-color: #f0f0f3;
-    color: #8a8f98;
+    background-color: #eef0f3;
+    color: var(--color-ink-muted);
     cursor: not-allowed;
   }
 }

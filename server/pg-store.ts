@@ -386,6 +386,79 @@ export class PostgresStore {
       });
     }
 
+    // One-time requested fresh wipe back to Season 1 so every season has full major-event archiving
+    const resetMarkerId = 'reset-v2-season1';
+    const markerCheck = await this.pool.query(
+      `SELECT 1 FROM tournament_state WHERE id = $1 LIMIT 1`,
+      [resetMarkerId]
+    );
+    if (markerCheck.rowCount === 0) {
+      const client = await this.pool.connect();
+      try {
+        await client.query('BEGIN');
+        const checkAgain = await client.query(
+          `SELECT 1 FROM tournament_state WHERE id = $1 LIMIT 1`,
+          [resetMarkerId]
+        );
+        if (checkAgain.rowCount === 0) {
+          const fresh = createInitialTournament(1);
+          const f0 = fresh.fixtures[0];
+          const tA = f0.teamA ?? 'India';
+          const tB = f0.teamB ?? 'Pakistan';
+          const freshTitle = formatMatchTitle(fresh, f0);
+          const sqA = getTeamSquadNames(tA);
+          const bwB = getTeamBowlers(tB);
+
+          await client.query(`DELETE FROM balls`);
+          await client.query(`DELETE FROM predictions`);
+          await client.query(`DELETE FROM chat_messages`);
+          await client.query(`DELETE FROM innings_summaries`);
+
+          await client.query(
+            `INSERT INTO tournament_state (id, state, updated_at)
+             VALUES ('champions-t20', $1::jsonb, NOW())
+             ON CONFLICT (id)
+             DO UPDATE SET state = EXCLUDED.state, updated_at = NOW()`,
+            [JSON.stringify(fresh)]
+          );
+          await client.query(
+            `UPDATE matches
+             SET title = $2,
+                 team_a = $3,
+                 team_b = $4,
+                 status = 'live',
+                 current_innings = 1,
+                 loop_count = 1,
+                 striker = $5,
+                 non_striker = $6,
+                 bowler = $7,
+                 next_batter_idx = 2,
+                 last_bowler_idx = 0
+             WHERE id = $1`,
+            ['demo', freshTitle, tA, tB, sqA[0], sqA[1], bwB[0]]
+          );
+          await client.query(
+            `INSERT INTO tournament_state (id, state, updated_at)
+             VALUES ($1, $2::jsonb, NOW())`,
+            [resetMarkerId, JSON.stringify({ executedAt: new Date().toISOString(), season: 1 })]
+          );
+          initialTournament = fresh;
+          console.log('[postgres] One-time fresh reset complete: tournament wiped back to Season 1 Match 1 (India vs Pakistan).');
+        }
+        await client.query('COMMIT');
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
+    }
+
+    if (initialTournament.name !== 'Champions T5 Cup') {
+      initialTournament = { ...initialTournament, name: 'Champions T5 Cup' };
+      await this.saveTournament(initialTournament);
+    }
+
     console.log(`[postgres] Connected and initialized successfully (${this.target}). Tournament Season ${initialTournament.season} ready.`);
   }
 
@@ -1051,7 +1124,17 @@ export class PostgresStore {
 
       await client.query(`DELETE FROM balls WHERE match_id = $1`, [matchId]);
       await client.query(`DELETE FROM predictions WHERE match_id = $1`, [matchId]);
-      await client.query(`DELETE FROM chat_messages WHERE match_id = $1`, [matchId]);
+      await client.query(
+        `DELETE FROM chat_messages
+         WHERE match_id = $1
+           AND id NOT IN (
+             SELECT id FROM chat_messages
+             WHERE match_id = $1
+             ORDER BY created_at DESC, id DESC
+             LIMIT 100
+           )`,
+        [matchId]
+      );
       await client.query(`DELETE FROM innings_summaries WHERE match_id = $1`, [matchId]);
 
       const nextTitle = opts?.title ?? existing.title;

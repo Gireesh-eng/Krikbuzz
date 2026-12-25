@@ -175,6 +175,7 @@ export interface ChatMessage {
   userName: string;
   text: string;
   createdAt: string;
+  kind?: 'message' | 'system';
 }
 
 export type WsServerEvent =

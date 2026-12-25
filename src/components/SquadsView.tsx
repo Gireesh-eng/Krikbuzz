@@ -133,10 +133,10 @@ export function SquadsView({
               role="tab"
               aria-selected={active}
               onClick={() => setSelectedTeam(team)}
-              className={`min-h-[38px] rounded-[9px] px-3 text-xs font-bold transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] ${
+              className={`min-h-[40px] rounded-[9px] px-3 text-xs font-bold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] ${
                 active
-                  ? 'bg-white text-[#1C1C1C] shadow-[0_2px_6px_rgba(28,28,28,0.08)]'
-                  : 'text-[#5E636E] hover:text-[#1C1C1C]'
+                  ? 'bg-white text-[#1A1D21] shadow-[0_2px_6px_rgba(16,24,32,0.08)]'
+                  : 'text-[#4A515D] hover:text-[#1A1D21]'
               }`}
             >
               {team}
@@ -154,8 +154,8 @@ export function SquadsView({
               {activeTeam} Playing 11
             </h3>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-[#EFF8F3] px-2.5 py-1 text-[11px] font-bold text-[#0D5C3E]">
-            <ShieldCheck size={13} weight="fill" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D5C3E]">
+            <ShieldCheck size={14} weight="fill" aria-hidden="true" />
             {activeCount}/11 in action, {battingFirst ? 'Bat 1st' : 'Chase'}
           </span>
         </div>
@@ -233,7 +233,7 @@ export function SquadsView({
                     </div>
                   )}
                   {!hasBatted && !hasBowled && (
-                    <span className="text-[11px] font-medium text-[#8C929C]">Yet to feature</span>
+                    <span className="text-[11px] font-medium text-[#5F6672]">Yet to feature</span>
                   )}
                 </div>
               </li>

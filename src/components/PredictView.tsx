@@ -139,13 +139,13 @@ export function PredictView({
             </p>
           </div>
           {nextOpen ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EFF8F3] px-3 py-1 text-[11px] font-bold text-[#0D5C3E]">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D5C3E]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#0D5C3E] animate-kb-live-dot" aria-hidden="true" />
               Inn {targetInnings}, Ov {activeOver} open
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3C7] px-3 py-1 text-[11px] font-bold text-[#92400E]">
-              <LockSimple size={12} weight="bold" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#9A5B00]">
+              <LockSimple size={13} weight="bold" aria-hidden="true" />
               All locked
             </span>
           )}
@@ -154,16 +154,16 @@ export function PredictView({
         {/* Live Lock Progress Bar */}
         {nextOpen && targetInnings === currentInnings && (
           <div className="border-b border-black/10 bg-[#FAFAFC] px-4 py-2.5 sm:px-5">
-            <div className="flex items-center justify-between text-[11px] font-semibold text-[#5E636E]">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-[#5F6672]">
               <span>Over {liveOverNum} progress</span>
-              <span className="font-mono tabular-nums text-[#1C1C1C]">
+              <span className="font-mono tabular-nums text-[#1A1D21]">
                 {ballsInActiveOver}/6, locks in {ballsUntilLock} {ballsUntilLock === 1 ? 'ball' : 'balls'}
               </span>
             </div>
-            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#E8E8EC]">
+            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#E6E8ED]">
               <div
-                className="h-full rounded-full bg-[#0D5C3E] transition-all duration-300"
-                style={{ width: `${Math.min(100, (ballsInActiveOver / 6) * 100)}%` }}
+                className="h-full w-full origin-left rounded-full bg-[#0D5C3E] transition-transform duration-300"
+                style={{ transform: `scaleX(${Math.min(1, ballsInActiveOver / 6)})` }}
               />
             </div>
           </div>
@@ -190,12 +190,12 @@ export function PredictView({
                   type="button"
                   disabled={locked}
                   onClick={() => setSelectedOver(ov)}
-                  className={`inline-flex h-9 min-w-0 items-center justify-center gap-1 rounded-[9px] px-1 font-mono text-[11px] font-bold tabular-nums transition-all whitespace-nowrap sm:text-xs ${
+                  className={`inline-flex min-h-[42px] min-w-0 items-center justify-center gap-1 rounded-[9px] px-1 font-mono text-[11px] font-bold tabular-nums transition-colors whitespace-nowrap sm:text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] ${
                     isSelected && !locked
-                      ? 'bg-[#1C1C1C] text-white shadow-[0_2px_8px_rgba(28,28,28,0.2)]'
+                      ? 'bg-[#1A1D21] text-white shadow-[0_2px_8px_rgba(16,24,32,0.2)]'
                       : locked
-                      ? 'text-[#A0A4AE] line-through cursor-not-allowed'
-                      : 'text-[#3F434A] hover:bg-white'
+                      ? 'text-[#7B8290] line-through cursor-not-allowed'
+                      : 'text-[#3F4550] hover:bg-white'
                   }`}
                 >
                   {locked && <LockSimple size={11} weight="bold" className="shrink-0" />}
@@ -228,9 +228,9 @@ export function PredictView({
                   aria-checked={active}
                   onClick={() => setSelectedBucket(b.value)}
                   disabled={lockState.locked || alreadyPredicted}
-                  className={`group flex flex-col justify-between rounded-xl border p-4 text-left transition-all active:scale-[0.98] disabled:opacity-50 ${
+                  className={`group flex flex-col justify-between rounded-xl border p-4 text-left transition-[background-color,border-color,transform] active:scale-[0.985] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] ${
                     active
-                      ? 'border-[#0D5C3E] bg-[#EFF8F3] shadow-[0_4px_14px_-6px_rgba(13,92,62,0.3)]'
+                      ? 'border-[#0D5C3E] bg-[#EAF4EF] shadow-[0_4px_14px_-6px_rgba(13,92,62,0.28)]'
                       : 'border-black/14 bg-white hover:border-black/30'
                   }`}
                 >
@@ -295,7 +295,7 @@ export function PredictView({
             </h3>
           </div>
           {myEntry && (
-            <span className="rounded-full bg-[#EFF8F3] px-2.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-[#0D5C3E]">
+            <span className="font-mono text-xs font-bold tabular-nums text-[#0D5C3E]">
               You, Rank {myEntry.rank}
             </span>
           )}
@@ -345,7 +345,7 @@ export function PredictView({
                     }`}
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      <span className="w-6 font-mono font-bold tabular-nums text-[#8A8F98]">
+                      <span className="w-6 font-mono font-bold tabular-nums text-[#5F6672]">
                         {String(entry.rank).padStart(2, '0')}
                       </span>
                       <div className="min-w-0">
@@ -390,25 +390,25 @@ export function PredictView({
                 className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5"
               >
                 <div className="flex items-center gap-3">
-                  <span className="rounded-lg bg-[#F4F4F6] px-2.5 py-1 font-mono font-bold text-[#1C1C1C]">
+                  <span className="font-mono text-xs font-bold tabular-nums text-[#4A515D]">
                     Inn {p.innings} Ov {p.over}
                   </span>
                   <div>
-                    <span className="font-bold text-[#1C1C1C]">Picked {p.bucket} runs</span>
+                    <span className="font-bold text-[#1A1D21]">Picked {p.bucket} runs</span>
                     {p.actualRuns !== null && p.actualRuns !== undefined && (
-                      <div className="text-[11px] text-[#696969]">
+                      <div className="text-[11px] text-[#5F6672]">
                         Actual: {p.actualRuns} runs ({p.actualBucket})
                       </div>
                     )}
                   </div>
                 </div>
                 <span
-                  className={`rounded-full px-2.5 py-1 font-mono font-bold tabular-nums whitespace-nowrap ${
+                  className={`font-mono text-xs font-bold tabular-nums whitespace-nowrap ${
                     p.pointsAwarded === 10
-                      ? 'bg-[#EFF8F3] text-[#0D5C3E]'
+                      ? 'text-[#0D5C3E]'
                       : p.pointsAwarded === 3
-                      ? 'bg-[#FEF3C7] text-[#92400E]'
-                      : 'bg-[#F4F4F6] text-[#696969]'
+                      ? 'text-[#9A5B00]'
+                      : 'text-[#5F6672]'
                   }`}
                 >
                   {p.pointsAwarded === null ? 'Pending' : `+${p.pointsAwarded} pts`}

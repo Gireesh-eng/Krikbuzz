@@ -1,8 +1,13 @@
 import { GoogleGenAI } from '@google/genai';
+import { buildDeterministicCommentary } from '../src/shared/cricket';
+import type { TournamentState } from '../src/shared/tournament';
 import {
-  answerMatchQuestionDeterministically,
-  buildDeterministicCommentary,
-} from '../src/shared/cricket';
+  answerQuestionDeterministically,
+  buildCompactTournamentContext,
+  isStrictAmbiguousQuestion,
+  type AskResponsePayload,
+  type AskScope,
+} from '../src/shared/tournament-qa';
 import type { BallRecord, MatchContext } from '../src/shared/types';
 import { LLM_VIEWER_IDLE_WINDOW_MS } from './config';
 
@@ -15,9 +20,18 @@ const ai = geminiApiKey
     })
   : null;
 
-const MODEL = 'gemini-3.5-flash-lite';
-const QUOTA_COOLDOWN_MS = 60_000;
-let llmCooldownUntil = 0;
+// Dedicated models: gemini-helium handles user-initiated Ask AI (preserves quota & handles typos/natural phrasing)
+const ASK_MODEL = 'gemini-helium';
+const MODERATION_MODEL = 'gemini-3.5-flash-lite';
+const QUOTA_COOLDOWN_MS = 5 * 60_000;
+const TIMEOUT_COOLDOWN_MS = 60_000;
+const modelCooldownUntil = new Map<string, number>();
+const modelConsecutiveTimeouts = new Map<string, number>();
+
+function isModelAvailable(model: string): boolean {
+  if (!ai) return false;
+  return Date.now() >= (modelCooldownUntil.get(model) ?? 0);
+}
 
 const PROFANITY_PATTERNS: RegExp[] = [
   /\b(idiot|moron|stupid|dumbass|asshole|bastard|bitch|fuck|fucking|shit|cunt|slut|whore|nigger|faggot|retard|kys|kill yourself|die bitch)\b/i,
@@ -36,38 +50,55 @@ export function touchApiActivity(): void {
 }
 
 export function isLlmActiveForCommentary(): boolean {
-  if (!ai || Date.now() < llmCooldownUntil) return false;
-  if (activeViewerCountGetter() > 0) return true;
-  return Date.now() - lastApiActivityAt <= LLM_VIEWER_IDLE_WINDOW_MS;
+  return false;
 }
 
 async function callGeminiText(params: {
+  model: string;
   systemInstruction: string;
   input: string;
   timeoutMs?: number;
+  thinkingLevel?: 'minimal' | 'low' | 'medium';
 }): Promise<string | null> {
-  if (!ai || Date.now() < llmCooldownUntil) return null;
+  if (!isModelAvailable(params.model)) return null;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 4500);
+  const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 8000);
   try {
     const interaction = await Promise.race([
-      ai.interactions.create({
-        model: MODEL,
+      ai!.interactions.create({
+        model: params.model,
         input: params.input,
         system_instruction: params.systemInstruction,
         store: false,
+        ...(params.thinkingLevel
+          ? { generation_config: { thinking_level: params.thinkingLevel } }
+          : {}),
       }),
       new Promise<never>((_, reject) => {
         controller.signal.addEventListener('abort', () => reject(new Error('LLM timeout')));
       }),
     ]);
     const text = interaction.output_text?.trim();
+    modelConsecutiveTimeouts.set(params.model, 0);
     return text || null;
   } catch (err) {
+    const status = (err as { status?: number } | null)?.status;
     const msg = err instanceof Error ? err.message : String(err);
-    if (msg.includes('429') || /rate limit|quota/i.test(msg)) {
-      llmCooldownUntil = Date.now() + QUOTA_COOLDOWN_MS;
-      console.warn('[ai] Rate limit hit — pausing LLM calls for 60s and using fast grounded fallbacks.');
+    if (status === 429 || msg.includes('429') || /rate limit|quota/i.test(msg)) {
+      modelCooldownUntil.set(params.model, Date.now() + QUOTA_COOLDOWN_MS);
+      modelConsecutiveTimeouts.set(params.model, 0);
+      console.warn(`[ai] Rate limit hit on ${params.model} — pausing for 5m.`);
+    } else if (msg === 'LLM timeout') {
+      const nextCount = (modelConsecutiveTimeouts.get(params.model) ?? 0) + 1;
+      if (nextCount >= 2) {
+        modelCooldownUntil.set(params.model, Date.now() + TIMEOUT_COOLDOWN_MS);
+        modelConsecutiveTimeouts.set(params.model, 0);
+        console.warn(`[ai] Repeated timeouts on ${params.model} — pausing for 60s.`);
+      } else {
+        modelConsecutiveTimeouts.set(params.model, nextCount);
+      }
+    } else {
+      console.warn(`[ai] ${params.model} request failed:`, msg.slice(0, 140));
     }
     return null;
   } finally {
@@ -76,42 +107,71 @@ async function callGeminiText(params: {
 }
 
 export async function generateLiveCommentary(ball: BallRecord): Promise<string> {
-  const fallback = buildDeterministicCommentary(ball);
-  if (!isLlmActiveForCommentary()) {
-    return fallback;
+  // Keep 24/7 ball-by-ball commentary deterministic so background ticks never exhaust Ask AI's Gemini quota
+  return buildDeterministicCommentary(ball);
+}
+
+const VALID_SCOPES = new Set<AskScope>(['match', 'season', 'tournament', 'clarify']);
+
+function parseAiAskJson(raw: string): AskResponsePayload | null {
+  const cleaned = raw
+    .trim()
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/\s*```$/, '')
+    .trim();
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
+  if (start === -1 || end <= start) return null;
+  try {
+    const obj = JSON.parse(cleaned.slice(start, end + 1)) as Record<string, unknown>;
+    if (typeof obj.answer !== 'string' || !obj.answer.trim()) return null;
+    const scopeRaw = typeof obj.scope === 'string' ? obj.scope : 'match';
+    const scope: AskScope = VALID_SCOPES.has(scopeRaw as AskScope) ? (scopeRaw as AskScope) : 'match';
+    const options = Array.isArray(obj.clarifyingOptions)
+      ? obj.clarifyingOptions
+          .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+          .map((x) => x.trim())
+          .slice(0, 4)
+      : undefined;
+    return {
+      answer: obj.answer.trim(),
+      grounded: true,
+      scope,
+      clarifyingOptions: options && options.length > 0 ? options : undefined,
+    };
+  } catch {
+    return null;
   }
-  const ballLabel = `${ball.over - 1}.${ball.ballInOver}`;
-  const structuredPayload = {
-    delivery: ballLabel,
-    batter: ball.batter,
-    bowler: ball.bowler,
-    runsBatter: ball.runsBatter,
-    runsExtras: ball.runsExtras,
-    extraType: ball.extraType,
-    totalRuns: ball.totalRuns,
-    isWicket: ball.isWicket,
-    wicketType: ball.wicketType,
-    scoreAfterBall: `${ball.scoreboard.battingTeam} ${ball.scoreboard.runs}/${ball.scoreboard.wickets} (${ball.scoreboard.overs})`,
-  };
-  const output = await callGeminiText({
-    systemInstruction:
-      'You are an energetic live cricket commentator. Write exactly ONE crisp sentence (max 22 words) describing this delivery strictly using the JSON fields provided. Never invent fielding positions, speeds, or facts not in the JSON.',
-    input: JSON.stringify(structuredPayload),
-    timeoutMs: 4000,
-  });
-  return output ? output.replace(/^["']|["']$/g, '').trim() : fallback;
 }
 
 export async function answerMatchQuestion(
   question: string,
-  context: MatchContext
-): Promise<{ answer: string; grounded: boolean }> {
-  const fallback = answerMatchQuestionDeterministically(question, context);
-  if (!ai) {
-    return { answer: fallback, grounded: true };
+  context: MatchContext,
+  tournament?: TournamentState | null,
+  liveBalls: BallRecord[] = []
+): Promise<AskResponsePayload> {
+  const deterministic = answerQuestionDeterministically({
+    question,
+    context,
+    tournament,
+    liveBalls,
+  });
+
+  // Immediately return clarifying chips ONLY for genuinely ambiguous short queries
+  if (isStrictAmbiguousQuestion(question)) {
+    return deterministic;
   }
-  const compactContext = {
+
+  // Always let gemini-helium answer real user questions (handles typos, slang, comparisons, player lookups, squads, etc.)
+  if (!isModelAvailable(ASK_MODEL)) {
+    return deterministic;
+  }
+
+  const compactMatch = {
     title: context.title,
+    teamA: context.teamA,
+    teamB: context.teamB,
     status: context.status,
     resultText: context.resultText,
     scoreboard: context.scoreboard,
@@ -136,16 +196,53 @@ export async function answerMatchQuestion(
     })),
   };
 
-  const systemInstruction =
-    'You are a cricket stats assistant. Answer ONLY using the provided JSON data. Never invent, estimate, or extrapolate any number or fact. If the answer cannot be determined from the JSON (e.g., weather, player biography, historical career stats, future outcomes), explicitly refuse and state that the match data does not contain that information. Keep answers concise (1-3 sentences).';
+  const seasonHintMatch = question.match(/\bseason\s*(\d+)\b|\bs(\d+)\b/i);
+  const requestedSeasonHint = seasonHintMatch ? Number(seasonHintMatch[1] || seasonHintMatch[2]) : null;
+
+  const compactTournament = tournament
+    ? buildCompactTournamentContext({
+        tournament,
+        liveBalls,
+        liveTeamA: context.teamA,
+        liveTeamB: context.teamB,
+        requestedSeasonHint: Number.isInteger(requestedSeasonHint) ? requestedSeasonHint : null,
+      })
+    : null;
+
+  const systemInstruction = [
+    'You are the grounded cricket stats assistant for the Krikbuzz Live Champions T5 Cup (5-over-per-innings T5 format).',
+    'Answer EVERY user question about the live match, current season leaders/players/fixtures/venues, squads/captains/wicketkeepers, points table, and ALL past tournament seasons accurately using ONLY the provided MatchContext JSON and TournamentContext JSON.',
+    'For completed seasons with full event archives (hasFullEventArchive=true), use finalScorecard, semiFinals, matchResults, finalStandings, records (highestScore, mostSixes, mostFours, mostBoundaries, bestStrikeRate, bestEconomy, bestFigures, highestTeamTotal, lowestTeamTotal), orangeCap, purpleCap, topBatters, and topBowlers.',
+    'Understand typos, missing spaces (e.g. "newzeland" means New Zealand, "ind" means India, "sa" means South Africa, "s2" means Season 2), informal grammar, and phrasing variations effortlessly.',
+    'You have NO direct database access; all allowed read-only data is inside the JSON.',
+    'When answering which season(s) a team won, list the exact season numbers in ascending order and who they beat (and mention if they won 0 titles or finished runner-up).',
+    'If a question asks for player stats, awards, or match scorecards that are missing from a season record, honestly state what is available in the JSON and NEVER invent or guess numbers.',
+    'If a question is genuinely ambiguous (missing whether the user means this live match, the current season, or a past season), ask one short clarifying question with scope "clarify" and 2 to 4 concise clickable clarifyingOptions.',
+    'If a question asks about unrelated topics or external real-world cricket history (e.g. weather, 2011 World Cup, IPL, biographies), politely explain you only have data for the live match and Champions T5 Cup archive.',
+    'Do not use "#", "·", "—", or "–" characters.',
+    'Reply ONLY with valid JSON: {"answer":"1-3 clear concise sentences","scope":"match"|"season"|"tournament"|"clarify","clarifyingOptions":["optional short follow-up"]}.',
+  ].join(' ');
 
   const output = await callGeminiText({
+    model: ASK_MODEL,
     systemInstruction,
-    input: `MatchContext JSON:\n${JSON.stringify(compactContext)}\n\nQuestion: ${question}`,
-    timeoutMs: 7000,
+    input: JSON.stringify({
+      matchContext: compactMatch,
+      tournamentContext: compactTournament,
+      question,
+    }),
+    timeoutMs: 14000,
+    thinkingLevel: 'minimal',
   });
 
-  return { answer: output || fallback, grounded: true };
+  if (!output) return deterministic;
+  const parsed = parseAiAskJson(output);
+  if (parsed) return parsed;
+  const cleanPlain = output.replace(/^[`"']+|[`"']+$/g, '').trim();
+  if (cleanPlain && !cleanPlain.startsWith('{')) {
+    return { answer: cleanPlain, grounded: true, scope: deterministic.scope };
+  }
+  return deterministic;
 }
 
 const SPAM_LINK_PATTERN = /(https?:\/\/\S+|www\.\S+)/i;
@@ -178,8 +275,9 @@ export async function moderateChatMessage(text: string): Promise<{ allowed: bool
   }
 
   // AI moderation for freeform user messages (UI already shows 0ms optimistic render & rolls back cleanly on 422)
-  if (ai && trimmed.length >= 6) {
+  if (isModelAvailable(MODERATION_MODEL) && trimmed.length >= 6) {
     const verdict = await callGeminiText({
+      model: MODERATION_MODEL,
       systemInstruction:
         'You are a strict sports fan-chat moderator. Reply with exactly "ALLOW" or "BLOCK". Block hate speech, slurs, harassment, threats, xenophobia, spam links, or abusive insults. Allow normal cricket banter, cheers, frustration about dropped catches, and match predictions.',
       input: trimmed,
@@ -210,9 +308,10 @@ export async function generateInningsSummary(context: MatchContext): Promise<str
       : 'Bowling figures remained economical across the innings.',
   ];
 
-  if (!ai) return fallback;
+  if (!isModelAvailable(MODERATION_MODEL)) return fallback;
 
   const output = await callGeminiText({
+    model: MODERATION_MODEL,
     systemInstruction:
       'Summarize this completed cricket innings into EXACTLY 3 concise bullet highlights strictly grounded in the JSON stats. Do not invent any facts. Output each bullet on a new line without bullet symbols or markdown.',
     input: JSON.stringify({

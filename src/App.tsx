@@ -11,7 +11,7 @@ import {
   Sparkle,
   Trophy,
 } from '@phosphor-icons/react';
-import { AskAiView } from './components/AskAiView';
+import { AskAiView, type AskThreadItem } from './components/AskAiView';
 import { AuthModal } from './components/AuthModal';
 import { ChatPanel } from './components/ChatPanel';
 import { FeedView } from './components/FeedView';
@@ -21,8 +21,10 @@ import { ScorecardView, type ScorecardSection } from './components/ScorecardView
 import { SplashScreen } from './components/SplashScreen';
 import { api, ApiError } from './lib/api';
 import {
+  appendMatchTransitionDivider,
   appendOptimisticMessage,
   confirmOptimisticMessage,
+  mergeHydratedChatMessages,
   mergeIncomingChatMessage,
   removeOptimisticMessage,
 } from './shared/chat-sync';
@@ -70,8 +72,17 @@ export default function App() {
   const [simulatorRunning, setSimulatorRunning] = useState(true);
 
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatDraft, setChatDraft] = useState('');
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [predictions, setPredictions] = useState<PredictionRecord[]>([]);
+
+  // Lifted Ask AI state persists across tab switches and match transitions
+  const [askItems, setAskItems] = useState<AskThreadItem[]>([]);
+  const [askDraft, setAskDraft] = useState('');
+  const [askLoading, setAskLoading] = useState(false);
+  const [askError, setAskError] = useState<string | null>(null);
+  const [askLastFailed, setAskLastFailed] = useState<string | null>(null);
+  const [askTransitionNotice, setAskTransitionNotice] = useState<string | null>(null);
 
   const [connectionState, setConnectionState] = useState<ConnectionState>('reconnecting');
   const [loading, setLoading] = useState(true);
@@ -80,7 +91,6 @@ export default function App() {
   const [alertsEnabled, setAlertsEnabled] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [showMiniBar, setShowMiniBar] = useState(false);
   // Visual snapshot held calm behind the sign-in modal while WebSocket keeps syncing silently
   const [frozenView, setFrozenView] = useState<{
     context: MatchContext | null;
@@ -88,18 +98,36 @@ export default function App() {
     status: MatchStatus;
     summaries: InningsSummary[];
   } | null>(null);
-
   const heroWrapRef = useRef<HTMLDivElement | null>(null);
   const bgShellRef = useRef<HTMLDivElement | null>(null);
+  const miniBarRef = useRef<HTMLButtonElement | null>(null);
+  const miniBarDotRef = useRef<HTMLSpanElement | null>(null);
+  const showMiniBarRef = useRef(false);
 
   useEffect(() => {
     const el = heroWrapRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') return;
+    const applyVisibility = (visible: boolean) => {
+      showMiniBarRef.current = visible;
+      const bar = miniBarRef.current;
+      if (bar) {
+        bar.dataset.visible = visible ? 'true' : 'false';
+        bar.setAttribute('aria-hidden', String(!visible));
+        bar.tabIndex = visible ? 0 : -1;
+      }
+      const dot = miniBarDotRef.current;
+      if (dot) {
+        dot.classList.toggle('animate-kb-live-dot', visible);
+      }
+    };
     const observer = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
         if (!entry) return;
-        setShowMiniBar(!entry.isIntersecting && entry.boundingClientRect.bottom < 58);
+        const nextVisible = !entry.isIntersecting && entry.boundingClientRect.bottom < 58;
+        if (nextVisible !== showMiniBarRef.current) {
+          applyVisibility(nextVisible);
+        }
       },
       { threshold: 0, rootMargin: '-58px 0px 0px 0px' }
     );
@@ -121,6 +149,34 @@ export default function App() {
   const mobileSheetRef = useRef<HTMLDivElement | null>(null);
   const authModalOpenRef = useRef(false);
   const accountMenuOpenRef = useRef(false);
+  const askDraftRef = useRef('');
+  const askLoadingRef = useRef(false);
+  const askHasQaRef = useRef(false);
+  const liveAskContextRef = useRef<{ title: string | null; snapshot: string | null }>({
+    title: null,
+    snapshot: null,
+  });
+
+  useEffect(() => {
+    askDraftRef.current = askDraft;
+  }, [askDraft]);
+
+  useEffect(() => {
+    askLoadingRef.current = askLoading;
+  }, [askLoading]);
+
+  useEffect(() => {
+    askHasQaRef.current = askItems.some((item) => item.kind === 'qa');
+  }, [askItems]);
+
+  useEffect(() => {
+    liveAskContextRef.current = {
+      title: context?.teamA && context?.teamB ? `${context.teamA} vs ${context.teamB}` : null,
+      snapshot: context?.scoreboard
+        ? `${context.scoreboard.battingTeam} ${context.scoreboard.runs}/${context.scoreboard.wickets} (${context.scoreboard.overs} ov)`
+        : null,
+    };
+  }, [context]);
 
   useEffect(() => {
     authModalOpenRef.current = authModalOpen;
@@ -278,7 +334,7 @@ export default function App() {
         highestSeenSeqRef.current = 0;
       }
 
-      setChatMessages(chatRes.messages);
+      setChatMessages((prev) => mergeHydratedChatMessages(prev, chatRes.messages));
       setLeaderboard(lbRes.leaderboard);
       setLoading(false);
     } catch (err) {
@@ -538,17 +594,50 @@ export default function App() {
           clearBallQueue();
           lastSeqRef.current = 0;
           highestSeenSeqRef.current = 0;
+          const label =
+            payload.title ||
+            (payload.teamA && payload.teamB
+              ? `${payload.teamA} vs ${payload.teamB}`
+              : `Match ${payload.loopCount}`);
           setLoopCount(payload.loopCount);
           setContext(null);
           setBalls([]);
           setInningsSummaries([]);
-          setChatMessages([]);
+          // Preserve chat history and drafts across match transitions using an inline system divider
+          setChatMessages((prev) =>
+            appendMatchTransitionDivider(prev, MATCH_ID, `New match live: ${label}`)
+          );
+          // Preserve Ask AI history and drafts across match transitions using an inline divider + banner
+          if (askHasQaRef.current) {
+            const dividerId = `divider-${Date.now()}-${payload.loopCount}`;
+            setAskItems((prev) => {
+              if (!prev.some((item) => item.kind === 'qa')) return prev;
+              const newest = prev[0];
+              if (newest?.kind === 'divider' && newest.label === `New match live: ${label}`) {
+                return prev;
+              }
+              return [
+                {
+                  kind: 'divider',
+                  id: dividerId,
+                  label: `New match live: ${label}`,
+                  createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                },
+                ...prev,
+              ];
+            });
+            setAskTransitionNotice(
+              askDraftRef.current.trim()
+                ? `New match live: ${label}. Your draft and previous answers are kept.`
+                : `New match live: ${label}. Previous answers are kept below.`
+            );
+          } else if (askDraftRef.current.trim()) {
+            setAskTransitionNotice(`New match live: ${label}. Your draft was kept.`);
+          }
           setLeaderboard([]);
           setPredictions([]);
           hydrateMatch();
           if (!authModalOpenRef.current && !accountMenuOpenRef.current) {
-            const label =
-              payload.title || (payload.teamA && payload.teamB ? `${payload.teamA} vs ${payload.teamB}` : `Match ${payload.loopCount}`);
             showToast(`Next match live: ${label}.`, 'info');
           }
         }
@@ -591,6 +680,43 @@ export default function App() {
       wsRef.current?.close();
     };
   }, [hydrateMatch, refreshStandings, showToast]);
+
+  const handleAskSubmit = useCallback(async (qText: string, opts?: { fromChip?: boolean }) => {
+    const trimmed = qText.trim();
+    if (!trimmed || askLoadingRef.current) return;
+    askLoadingRef.current = true;
+    setAskLoading(true);
+    setAskError(null);
+    setAskLastFailed(null);
+    const meta = liveAskContextRef.current;
+    try {
+      const res = await api.askMatch(MATCH_ID, trimmed);
+      setAskItems((prev) => [
+        {
+          kind: 'qa',
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          question: trimmed,
+          answer: res.answer,
+          matchTitle: meta.title,
+          snapshot: meta.snapshot,
+          scope: res.scope ?? 'match',
+          clarifyingOptions: res.clarifyingOptions,
+          createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+        ...prev,
+      ]);
+      // Only clear the draft if the user hasn't already started typing a new follow-up
+      if (!opts?.fromChip) {
+        setAskDraft((current) => (current.trim() === trimmed ? '' : current));
+      }
+    } catch (err) {
+      setAskLastFailed(trimmed);
+      setAskError(err instanceof ApiError ? err.message : 'Unable to check match stats right now.');
+    } finally {
+      askLoadingRef.current = false;
+      setAskLoading(false);
+    }
+  }, []);
 
   async function handleEnableAlerts() {
     if (alertsEnabled) {
@@ -705,7 +831,7 @@ export default function App() {
     : null;
 
   return (
-    <div className="min-h-dvh bg-[#F4F4F6] text-[#1C1C1C] pb-24 lg:pb-12">
+    <div className="min-h-screen bg-[#F4F4F6] text-[#1C1C1C] pb-24 lg:pb-12">
       <a
         href="#top"
         className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-lg focus:bg-[#0D5C3E] focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-white focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
@@ -715,8 +841,8 @@ export default function App() {
       <SplashScreen />
 
       <div ref={bgShellRef} aria-hidden={authModalOpen || undefined}>
-      {/* Crisp Sticky Header — fixed height with solid opaque background to prevent fast-scroll blank flashes */}
-      <header className="sticky top-0 z-30 border-b border-black/15 bg-white shadow-[0_1px_4px_rgba(0,0,0,0.06)]">
+      {/* Fixed Header — decoupled from scroll container layout so fast scrolling never lags or flashes */}
+      <header className="fixed inset-x-0 top-0 z-30 border-b border-black/14 bg-white shadow-[0_1px_2px_rgba(16,24,32,0.05)]">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-6 px-4 sm:px-6">
           <a
             href="#top"
@@ -747,7 +873,7 @@ export default function App() {
 
           <nav
             aria-label="Primary navigation"
-            className="hidden items-center gap-1 rounded-full border border-black/10 bg-[#F4F4F6] p-1 lg:flex"
+            className="hidden h-full items-center gap-6 lg:flex"
           >
             {desktopNavItems.map((item) => {
               const active =
@@ -766,13 +892,19 @@ export default function App() {
                     if (item.section) setScorecardSection(item.section);
                     setActiveTab(item.tab);
                   }}
-                  className={`min-h-[34px] rounded-full px-3.5 text-[13px] font-bold transition-all whitespace-nowrap shrink-0 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] ${
+                  className={`relative flex h-full items-center px-1 text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0D5C3E] ${
                     active
-                      ? 'bg-white text-[#1C1C1C] ring-1 ring-black/10 shadow-[0_2px_6px_rgba(0,0,0,0.08)]'
-                      : 'text-[#5E636E] hover:text-[#1C1C1C]'
+                      ? 'text-[#0D5C3E] font-bold'
+                      : 'text-[#4A515D] hover:text-[#1A1D21]'
                   }`}
                 >
                   {item.label}
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-x-0 bottom-0 h-[2px] rounded-t-full bg-[#0D5C3E] transition-[opacity,transform] duration-150 ${
+                      active ? 'scale-x-100 opacity-100' : 'scale-x-50 opacity-0'
+                    }`}
+                  />
                 </button>
               );
             })}
@@ -789,7 +921,7 @@ export default function App() {
                   aria-label={`Account menu for ${user.name}`}
                   title={user.name}
                   onClick={() => setAccountMenuOpen((prev) => !prev)}
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0B1F17] font-mono text-[11px] font-bold tracking-wide text-[#74E0A8] transition-all hover:bg-[#143729] active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] focus-visible:ring-offset-2"
+                  className="flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-full bg-[#0B1F17] font-mono text-[11px] font-bold tracking-wide text-[#74E0A8] transition-[background-color,transform] hover:bg-[#143729] active:scale-[0.94] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] focus-visible:ring-offset-2"
                 >
                   {getUserInitials(user.name)}
                 </button>
@@ -802,13 +934,13 @@ export default function App() {
                     className="kb-menu absolute right-0 top-full z-40 mt-2 hidden w-60 p-1.5 md:block"
                   >
                     <div className="border-b border-black/10 px-3 py-2.5">
-                      <div className="truncate text-sm font-extrabold text-[#1C1C1C]">
+                      <div className="truncate text-sm font-extrabold text-[#1A1D21]">
                         {user.name}
                       </div>
-                      <div className="mt-0.5 truncate font-mono text-[11px] text-[#696969]">
+                      <div className="mt-0.5 truncate font-mono text-[11px] text-[#5F6672]">
                         {user.email}
                       </div>
-                      <div className="mt-1 inline-flex rounded-full bg-[#EFF8F3] px-2 py-0.5 text-[10px] font-bold text-[#0D5C3E]">
+                      <div className="mt-1 text-[11px] font-semibold text-[#0D5C3E]">
                         {user.role === 'admin' ? 'Administrator' : 'Fan account'}
                       </div>
                     </div>
@@ -872,22 +1004,24 @@ export default function App() {
         </div>
       </header>
 
-      {/* Fixed Mini Live Score Anchor Bar rendered outside header flow so scrolling never shifts header height */}
+      {/* Fixed Mini Live Score Anchor Bar updated directly via DOM ref (zero React re-renders during scroll) */}
       {effectiveContext?.scoreboard && (
         <button
+          ref={miniBarRef}
           type="button"
-          tabIndex={showMiniBar ? 0 : -1}
-          aria-hidden={!showMiniBar}
+          data-visible={showMiniBarRef.current ? 'true' : 'false'}
+          tabIndex={showMiniBarRef.current ? 0 : -1}
+          aria-hidden={!showMiniBarRef.current}
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          className={`fixed left-0 right-0 top-14 z-20 flex w-full items-center justify-between border-b border-white/15 bg-[#0B1F17] px-4 py-2 text-xs text-white shadow-md transition-[opacity,transform] duration-150 sm:px-6 ${
-            showMiniBar
-              ? 'pointer-events-auto translate-y-0 opacity-100'
-              : 'pointer-events-none -translate-y-2 opacity-0'
-          }`}
+          className="pointer-events-none fixed left-0 right-0 top-14 z-20 flex w-full -translate-y-2 items-center justify-between border-b border-white/15 bg-[#0B1F17] px-4 py-2 text-xs text-white opacity-0 shadow-sm transition-[opacity,transform] duration-150 data-[visible=true]:pointer-events-auto data-[visible=true]:translate-y-0 data-[visible=true]:opacity-100 sm:px-6"
         >
           <div className="mx-auto flex w-full max-w-7xl items-center justify-between">
             <div className="flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#E23744] animate-kb-live-dot" aria-hidden="true" />
+              <span
+                ref={miniBarDotRef}
+                className={`h-1.5 w-1.5 rounded-full bg-[#E23744]${showMiniBarRef.current ? ' animate-kb-live-dot' : ''}`}
+                aria-hidden="true"
+              />
               <span className="font-display font-bold">{effectiveContext.scoreboard.battingTeam}</span>
               <span className="font-mono font-bold tabular-nums text-[#74E0A8]">
                 {effectiveContext.scoreboard.runs}/{effectiveContext.scoreboard.wickets}
@@ -903,7 +1037,7 @@ export default function App() {
       )}
 
       {/* Main Content Scaffolding */}
-      <main id="top" className="mx-auto max-w-7xl space-y-5 px-4 pt-4 sm:px-6 sm:pt-5">
+      <main id="top" className="mx-auto max-w-7xl space-y-5 px-4 pt-[72px] sm:px-6 sm:pt-[76px]">
         {loadError && (
           <div
             role="alert"
@@ -976,7 +1110,27 @@ export default function App() {
               />
             )}
             {activeTab === 'ask' && (
-              <AskAiView key={loopCount} matchId={MATCH_ID} context={effectiveContext} />
+              <AskAiView
+                items={askItems}
+                draft={askDraft}
+                onDraftChange={setAskDraft}
+                loading={askLoading}
+                error={askError}
+                lastFailedQuestion={askLastFailed}
+                onSubmitQuestion={handleAskSubmit}
+                onClear={() => {
+                  setAskItems([]);
+                  setAskError(null);
+                  setAskLastFailed(null);
+                  setAskTransitionNotice(null);
+                }}
+                onClearError={() => {
+                  setAskError(null);
+                  setAskLastFailed(null);
+                }}
+                transitionNotice={askTransitionNotice}
+                onDismissNotice={() => setAskTransitionNotice(null)}
+              />
             )}
             {activeTab === 'chat' && (
               <>
@@ -996,6 +1150,8 @@ export default function App() {
                     onMessageFailed={(tempId) =>
                       setChatMessages((prev) => removeOptimisticMessage(prev, tempId))
                     }
+                    draft={chatDraft}
+                    onDraftChange={setChatDraft}
                     compact
                   />
                 </div>
@@ -1027,15 +1183,17 @@ export default function App() {
               onMessageFailed={(tempId) =>
                 setChatMessages((prev) => removeOptimisticMessage(prev, tempId))
               }
+              draft={chatDraft}
+              onDraftChange={setChatDraft}
             />
           </aside>
         </div>
       </main>
 
-      {/* Mobile Floating Sushi Bottom Tab Bar */}
+      {/* Mobile Bottom Tab Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 border-t border-black/15 bg-white pb-safe shadow-[0_-3px_14px_-4px_rgba(0,0,0,0.1)] lg:hidden"
+        className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 border-t border-black/12 bg-white pb-safe shadow-[0_-1px_8px_rgba(16,24,32,0.08)] lg:hidden"
       >
         {mobileTabs.map((tab) => {
           const Icon = tab.icon;
@@ -1046,13 +1204,13 @@ export default function App() {
               type="button"
               onClick={() => setActiveTab(tab.key)}
               aria-current={active ? 'page' : undefined}
-              className={`relative flex min-h-[58px] flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0D5C3E] ${
-                active ? 'text-[#0D5C3E]' : 'text-[#6E737D] hover:text-[#1C1C1C]'
+              className={`relative flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-[color,transform] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0D5C3E] ${
+                active ? 'text-[#0D5C3E]' : 'text-[#5F6672] hover:text-[#1A1D21]'
               }`}
             >
               <span
                 className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
-                  active ? 'bg-[#EFF8F3]' : ''
+                  active ? 'bg-[#EAF4EF]' : ''
                 }`}
               >
                 <Icon size={20} weight={active ? 'fill' : 'regular'} />
@@ -1085,9 +1243,9 @@ export default function App() {
                 {getUserInitials(user.name)}
               </span>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-base font-extrabold text-[#1C1C1C]">{user.name}</div>
-                <div className="truncate text-xs text-[#696969]">{user.email}</div>
-                <div className="mt-1 inline-flex rounded-full bg-[#EFF8F3] px-2 py-0.5 text-[10px] font-bold text-[#0D5C3E]">
+                <div className="truncate text-base font-extrabold text-[#1A1D21]">{user.name}</div>
+                <div className="truncate text-xs text-[#5F6672]">{user.email}</div>
+                <div className="mt-1 text-[11px] font-semibold text-[#0D5C3E]">
                   {user.role === 'admin' ? 'Administrator' : 'Fan account'}
                 </div>
               </div>

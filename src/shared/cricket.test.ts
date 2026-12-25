@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   answerMatchQuestionDeterministically,
   bucketForRuns,
+  buildDeterministicCommentary,
   buildMatchContext,
   calculateRunRate,
   computeInningsScoreboard,
@@ -171,4 +172,176 @@ test('buildMatchContext computes accurate stats and grounded fallback answers', 
   assert.match(answerMatchQuestionDeterministically('Who is the top scorer?', ctx), /R\. Sharma.*10 runs/);
   assert.match(answerMatchQuestionDeterministically('Who is the best bowler?', ctx), /M\. Starc.*1\/11/);
   assert.match(answerMatchQuestionDeterministically('What is the weather tomorrow?', ctx), /does not contain/);
+});
+
+test('buildDeterministicCommentary varies phrasing across consecutive identical outcomes and avoids banned punctuation', () => {
+  const singles = Array.from({ length: 6 }, (_, i) =>
+    buildDeterministicCommentary({
+      seq: i + 1,
+      innings: 1,
+      over: 1,
+      ballInOver: i + 1,
+      maxOvers: 5,
+      isLegal: true,
+      batter: 'V. Kohli',
+      bowler: 'M. Starc',
+      runsBatter: 1,
+      runsExtras: 0,
+      extraType: null,
+      totalRuns: 1,
+      isWicket: false,
+      wicketType: null,
+    })
+  );
+  // Strip over label prefix so uniqueness checks compare actual phrasing
+  const singlePhrases = singles.map((line) => line.replace(/^\d+\.\d+\s+/, '').replace(/\s+Away we go!$/, ''));
+  assert.equal(new Set(singlePhrases).size, 6);
+
+  const twos = Array.from({ length: 5 }, (_, i) =>
+    buildDeterministicCommentary({
+      seq: 10 + i,
+      innings: 1,
+      over: 2,
+      ballInOver: i + 1,
+      maxOvers: 5,
+      isLegal: true,
+      batter: 'S. Gill',
+      bowler: 'P. Cummins',
+      runsBatter: 2,
+      runsExtras: 0,
+      extraType: null,
+      totalRuns: 2,
+      isWicket: false,
+      wicketType: null,
+    })
+  );
+  const twoPhrases = twos.map((line) => line.replace(/^\d+\.\d+\s+/, ''));
+  assert.equal(new Set(twoPhrases).size, 5);
+
+  const dots = Array.from({ length: 5 }, (_, i) =>
+    buildDeterministicCommentary({
+      seq: 20 + i,
+      innings: 1,
+      over: 3,
+      ballInOver: i + 1,
+      maxOvers: 5,
+      isLegal: true,
+      batter: 'R. Sharma',
+      bowler: 'J. Hazlewood',
+      runsBatter: 0,
+      runsExtras: 0,
+      extraType: null,
+      totalRuns: 0,
+      isWicket: false,
+      wicketType: null,
+    })
+  );
+  const dotPhrases = dots.map((line) => line.replace(/^\d+\.\d+\s+/, ''));
+  assert.equal(new Set(dotPhrases).size, 5);
+
+  for (const line of [...singles, ...twos, ...dots]) {
+    assert.doesNotMatch(line, /[#·—–]/);
+  }
+});
+
+test('buildDeterministicCommentary handles wicket types, tight chases, winning hits, milestones, and determinism', () => {
+  const input = {
+    seq: 42,
+    innings: 2,
+    over: 5,
+    ballInOver: 5,
+    maxOvers: 5,
+    isLegal: true,
+    batter: 'J. Buttler',
+    bowler: 'S. Afridi',
+    runsBatter: 6,
+    runsExtras: 0,
+    extraType: null,
+    totalRuns: 6,
+    isWicket: false,
+    wicketType: null,
+    batterRunsAfter: 32,
+    scoreboard: {
+      innings: 2,
+      runs: 56,
+      wickets: 2,
+      legalBalls: 29,
+      overs: '4.5',
+      runRate: 11.59,
+      target: 55,
+      requiredRunRate: 0,
+      runsNeeded: 0,
+      ballsRemaining: 1,
+      battingTeam: 'England',
+      bowlingTeam: 'Pakistan',
+    },
+  };
+  const a = buildDeterministicCommentary(input);
+  const b = buildDeterministicCommentary(input);
+  assert.equal(a, b);
+  assert.match(a, /England finish the chase!/);
+
+  const milestone = buildDeterministicCommentary({
+    ...input,
+    runsBatter: 4,
+    totalRuns: 4,
+    batterRunsAfter: 31,
+    scoreboard: {
+      ...input.scoreboard,
+      runs: 50,
+      runsNeeded: 5,
+      ballsRemaining: 1,
+    },
+  });
+  assert.match(milestone, /Buttler moves past 30!/);
+
+  const chaseTension = buildDeterministicCommentary({
+    ...input,
+    runsBatter: 1,
+    totalRuns: 1,
+    batterRunsAfter: 18,
+    scoreboard: {
+      ...input.scoreboard,
+      runs: 48,
+      runsNeeded: 7,
+      ballsRemaining: 3,
+    },
+  });
+  assert.match(chaseTension, /7 needed from 3\./);
+
+  const bowled = buildDeterministicCommentary({
+    seq: 8,
+    innings: 1,
+    over: 2,
+    ballInOver: 2,
+    maxOvers: 5,
+    isLegal: true,
+    batter: 'B. Azam',
+    bowler: 'J. Bumrah',
+    runsBatter: 0,
+    runsExtras: 0,
+    extraType: null,
+    totalRuns: 0,
+    isWicket: true,
+    wicketType: 'bowled',
+  });
+  assert.match(bowled, /stumps|bails|bowled|gate/i);
+
+  const runOut = buildDeterministicCommentary({
+    seq: 9,
+    innings: 1,
+    over: 2,
+    ballInOver: 3,
+    maxOvers: 5,
+    isLegal: true,
+    batter: 'M. Rizwan',
+    bowler: 'J. Bumrah',
+    runsBatter: 0,
+    runsExtras: 0,
+    extraType: null,
+    totalRuns: 0,
+    isWicket: true,
+    wicketType: 'run out',
+  });
+  assert.match(runOut, /run out|hit|short|crease|dive/i);
 });

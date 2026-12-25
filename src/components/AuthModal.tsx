@@ -162,9 +162,9 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
               type="button"
               onClick={onClose}
               aria-label="Close sign in dialog"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F4F4F6] text-[#5E636E] transition-colors hover:bg-[#E8E8EC] hover:text-[#1C1C1C]"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F4F4F6] text-[#4A515D] transition-colors hover:bg-[#E6E8ED] hover:text-[#1A1D21]"
             >
-              <X size={16} weight="bold" />
+              <X size={18} weight="bold" />
             </button>
           </div>
 
@@ -179,10 +179,10 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
               role="tab"
               aria-selected={mode === 'login'}
               onClick={() => { setMode('login'); setError(null); }}
-              className={`min-h-[36px] rounded-[9px] text-xs font-bold transition-all ${
+              className={`min-h-[40px] rounded-[9px] text-xs font-bold transition-colors ${
                 mode === 'login'
-                  ? 'bg-white text-[#1C1C1C] shadow-[0_1px_4px_rgba(28,28,28,0.1)]'
-                  : 'text-[#696969] hover:text-[#1C1C1C]'
+                  ? 'bg-white text-[#1A1D21] shadow-[0_1px_4px_rgba(16,24,32,0.1)]'
+                  : 'text-[#5F6672] hover:text-[#1A1D21]'
               }`}
             >
               Sign in
@@ -192,10 +192,10 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
               role="tab"
               aria-selected={mode === 'signup'}
               onClick={() => { setMode('signup'); setError(null); }}
-              className={`min-h-[36px] rounded-[9px] text-xs font-bold transition-all ${
+              className={`min-h-[40px] rounded-[9px] text-xs font-bold transition-colors ${
                 mode === 'signup'
-                  ? 'bg-white text-[#1C1C1C] shadow-[0_1px_4px_rgba(28,28,28,0.1)]'
-                  : 'text-[#696969] hover:text-[#1C1C1C]'
+                  ? 'bg-white text-[#1A1D21] shadow-[0_1px_4px_rgba(16,24,32,0.1)]'
+                  : 'text-[#5F6672] hover:text-[#1A1D21]'
               }`}
             >
               Create account
@@ -258,9 +258,9 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-[#696969] transition-colors hover:bg-[#ECECEF] hover:text-[#1C1C1C]"
+                  className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-[#5F6672] transition-colors hover:bg-[#ECECEF] hover:text-[#1A1D21]"
                 >
-                  {showPassword ? <EyeSlash size={16} weight="regular" /> : <Eye size={16} weight="regular" />}
+                  {showPassword ? <EyeSlash size={17} weight="regular" /> : <Eye size={17} weight="regular" />}
                 </button>
               </div>
             </div>

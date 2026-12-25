@@ -43,8 +43,17 @@ function ballStampClass(ball: BallRecord): string {
   if (ball.extraType === 'wide' || ball.extraType === 'no-ball') {
     return 'bg-[#364A41] text-[#EDF3F0]';
   }
-  if (ball.totalRuns === 0) return 'bg-white/10 text-[#A8B8B0]';
+  if (ball.totalRuns === 0) return 'bg-white/12 text-[#C4D3CB]';
   return 'bg-[#1D4031] text-white';
+}
+
+function describeBallOutcome(ball: BallRecord): string {
+  const overLabel = formatBallOverLabel(ball);
+  if (ball.isWicket) return `Over ${overLabel}: Wicket`;
+  if (ball.extraType === 'wide') return `Over ${overLabel}: ${ball.totalRuns} wide`;
+  if (ball.extraType === 'no-ball') return `Over ${overLabel}: ${ball.totalRuns} no ball`;
+  if (ball.totalRuns === 0) return `Over ${overLabel}: Dot ball`;
+  return `Over ${overLabel}: ${ball.totalRuns} run${ball.totalRuns === 1 ? '' : 's'}`;
 }
 
 export function ScoreboardHero({
@@ -122,27 +131,30 @@ export function ScoreboardHero({
     : { label: 'LIVE', bg: 'bg-[#E23744] text-white', dot: true };
 
   // Extract concise stage label (e.g. "Semi-Final 1") without duplicating team names
-  const rawTitle = (context?.title ?? 'Champions T20 Cup Live').replace(/\s*[—–]\s*/g, ' ');
+  const rawTitle = (context?.title ?? 'Champions T5 Cup Live').replace(/\s*[—–]\s*/g, ' ');
   const stageLabel = rawTitle.includes(':') ? rawTitle.split(':')[0].trim() : rawTitle;
-  const formatText = `${context?.maxOvers ?? 5}-over T20`;
+  const oversCount = context?.maxOvers ?? 5;
+  const formatText = `${oversCount}-over T${oversCount}`;
   const seasonText = tournamentSeason ? `Season ${tournamentSeason}` : `Match ${loopCount}`;
 
   return (
     <section
       aria-label="Live Match Scoreboard"
-      className="relative overflow-hidden rounded-[20px] bg-[#0B1F17] text-white shadow-[0_14px_34px_-16px_rgba(11,31,23,0.55)]"
+      className="relative isolate overflow-hidden rounded-[20px] bg-[#0B1F17] text-white shadow-[0_8px_24px_-16px_rgba(11,31,23,0.45)]"
     >
       {/* Atmospheric night stadium backdrop */}
       <img
         src={STADIUM_IMAGE}
         alt=""
         aria-hidden="true"
+        loading="eager"
+        decoding="sync"
         referrerPolicy="no-referrer"
         className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-[0.22]"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#0B1F17]/92 via-[#0E271D]/86 to-[#071610]/96"
+        className="pointer-events-none absolute inset-0 bg-[#0B1F17]/80"
       />
 
       <div className="relative z-10 p-4 sm:p-6">
@@ -163,10 +175,10 @@ export function ScoreboardHero({
             <span className="font-semibold text-[#E2ECE7] whitespace-nowrap">
               {stageLabel}
             </span>
-            <span className="font-mono text-[11px] tabular-nums text-[#9CB0A5] whitespace-nowrap">
+            <span className="font-mono text-[11px] tabular-nums text-[#A8BBB1] whitespace-nowrap">
               {seasonText}
             </span>
-            <span className="hidden font-mono text-[11px] tabular-nums text-[#859B90] whitespace-nowrap sm:inline">
+            <span className="hidden font-mono text-[11px] tabular-nums text-[#A2B6AC] whitespace-nowrap sm:inline">
               {formatText}
             </span>
           </div>
@@ -180,7 +192,7 @@ export function ScoreboardHero({
                   aria-expanded={adminMenuOpen}
                   aria-label="Match controls"
                   onClick={() => setAdminMenuOpen((prev) => !prev)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/18 bg-white/10 px-3 text-[11px] font-semibold text-white transition-all hover:bg-white/16 active:scale-95 whitespace-nowrap"
+                  className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 text-[11px] font-semibold text-white transition-[background-color,border-color,transform] hover:bg-white/18 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7CD4A6] whitespace-nowrap"
                 >
                   <SlidersHorizontal size={14} weight="bold" />
                   <span className="hidden sm:inline">Controls</span>
@@ -257,10 +269,10 @@ export function ScoreboardHero({
               aria-label={alertsEnabled ? 'Disable wicket alerts' : 'Enable wicket alerts'}
               aria-pressed={alertsEnabled}
               title={alertsEnabled ? 'Wicket alerts on' : 'Enable wicket alerts'}
-              className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition-all active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7CD4A6] ${
+              className={`inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-full border transition-[background-color,border-color,transform] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7CD4A6] ${
                 alertsEnabled
                   ? 'border-[#7CD4A6]/50 bg-[#0D5C3E] text-white'
-                  : 'border-white/20 bg-white/10 text-white hover:bg-white/18'
+                  : 'border-white/22 bg-white/10 text-white hover:bg-white/18'
               }`}
             >
               {alertsEnabled ? (
@@ -283,7 +295,7 @@ export function ScoreboardHero({
               />
               {context.teamA}
             </span>
-            <span className="text-xs font-semibold uppercase tracking-wider text-[#8DA699]">
+            <span className="text-xs font-semibold tracking-wide text-[#A8BBB1]">
               vs
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -391,7 +403,7 @@ export function ScoreboardHero({
           {/* Active Crease panel */}
           <div className="grid grid-cols-2 gap-4 rounded-xl bg-[#0D2B1F]/90 px-4 py-3 text-xs lg:col-span-5">
             <div className="space-y-1.5 min-w-0">
-              <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#9CB0A5]">
+              <div className="text-[11px] font-semibold tracking-wide text-[#A8BBB1]">
                 Batting
               </div>
               {context?.currentStriker ? (
@@ -411,7 +423,7 @@ export function ScoreboardHero({
                   <span className="truncate text-[12px] text-[#C7D4CD]">
                     {context.currentNonStriker.name}
                   </span>
-                  <span className="whitespace-nowrap font-mono tabular-nums text-[#9CB0A5]">
+                  <span className="whitespace-nowrap font-mono tabular-nums text-[#B4C6BC]">
                     {context.currentNonStriker.runs}({context.currentNonStriker.ballsFaced})
                   </span>
                 </div>
@@ -419,7 +431,7 @@ export function ScoreboardHero({
             </div>
 
             <div className="space-y-1.5 border-l border-white/10 pl-4 min-w-0">
-              <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#9CB0A5]">
+              <div className="text-[11px] font-semibold tracking-wide text-[#A8BBB1]">
                 Bowling
               </div>
               {context?.currentBowler ? (
@@ -429,7 +441,7 @@ export function ScoreboardHero({
                   </div>
                   <div className="font-mono tabular-nums text-[#D2DDD7]">
                     {context.currentBowler.wickets}/{context.currentBowler.runsConceded}{' '}
-                    <span className="text-[#9CB0A5]">({context.currentBowler.overs})</span>
+                    <span className="text-[#B4C6BC]">({context.currentBowler.overs})</span>
                   </div>
                 </>
               ) : (
@@ -441,7 +453,7 @@ export function ScoreboardHero({
 
         {/* Auto-scrolling Recent deliveries strip */}
         <div className="mt-4 flex items-center gap-2.5 border-t border-white/15 pt-3">
-          <span className="shrink-0 text-[11px] font-semibold text-[#9CB0A5] whitespace-nowrap">
+          <span className="shrink-0 text-[11px] font-semibold text-[#A8BBB1] whitespace-nowrap">
             Recent
           </span>
           <div className="relative min-w-0 flex-1">
@@ -457,13 +469,14 @@ export function ScoreboardHero({
               className="flex items-center gap-1.5 overflow-x-auto py-1 pl-0.5 pr-1 scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {currentInnBalls.length === 0 ? (
-                <span className="text-xs text-[#9CB0A5]">Waiting for first delivery...</span>
+                <span className="text-xs text-[#A8BBB1]">Waiting for first delivery...</span>
               ) : (
                 currentInnBalls.slice(-18).map((ball, idx, arr) => {
                   const isLatest = idx === arr.length - 1;
                   return (
                     <span
                       key={ball.seq}
+                      aria-label={describeBallOutcome(ball)}
                       title={`Over ${formatBallOverLabel(ball)}: ${ball.commentary}`}
                       className={`inline-flex h-7 min-w-[28px] shrink-0 items-center justify-center rounded-lg px-1.5 font-mono text-[11px] font-bold tabular-nums ${ballStampClass(ball)} ${
                         isLatest && !paused ? 'animate-kb-ball ring-[1.5px] ring-white/80' : isLatest ? 'ring-[1.5px] ring-white/80' : ''
@@ -478,8 +491,8 @@ export function ScoreboardHero({
           </div>
 
           {user?.role === 'admin' && (
-            <span className="shrink-0 font-mono text-[10px] text-[#9CB0A5]">
-              {simulatorRunning ? 'AUTO' : 'PAUSED'}
+            <span className="shrink-0 font-mono text-[10px] font-semibold text-[#A8BBB1]">
+              {simulatorRunning ? 'Auto' : 'Paused'}
             </span>
           )}
         </div>
