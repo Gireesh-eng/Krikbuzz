@@ -1204,7 +1204,7 @@ export default function App() {
               type="button"
               onClick={() => setActiveTab(tab.key)}
               aria-current={active ? 'page' : undefined}
-              className={`relative flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-[color,transform] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0D5C3E] ${
+              className={`relative flex min-h-[50px] flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-[color,transform] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0D5C3E] ${
                 active ? 'text-[#0D5C3E]' : 'text-[#5F6672] hover:text-[#1A1D21]'
               }`}
             >
