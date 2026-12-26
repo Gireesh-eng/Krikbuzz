@@ -118,22 +118,22 @@ export async function goToPrimaryView(
     }
     if (view === 'scorecard') {
       await mobileNav.getByRole('button', { name: 'Score' }).click();
-      await page.getByRole('tab', { name: 'Scorecard' }).click();
+      await page.getByRole('tab', { name: 'Scorecard', exact: true }).click();
       return;
     }
     if (view === 'squads') {
       await mobileNav.getByRole('button', { name: 'Score' }).click();
-      await page.getByRole('tab', { name: 'Playing 11' }).click();
+      await page.getByRole('tab', { name: 'Playing 11', exact: true }).click();
       return;
     }
     if (view === 'stats') {
       await mobileNav.getByRole('button', { name: 'Score' }).click();
-      await page.getByRole('tab', { name: 'Stats' }).click();
+      await page.getByRole('tab', { name: 'Stats', exact: true }).click();
       return;
     }
     if (view === 'tournament') {
       await mobileNav.getByRole('button', { name: 'Score' }).click();
-      await page.getByRole('tab', { name: 'Tournament' }).click();
+      await page.getByRole('tab', { name: 'Tournament', exact: true }).click();
       return;
     }
     if (view === 'predict') {
