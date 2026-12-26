@@ -1,0 +1,189 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  quality:
+    name: Lint, Unit Tests & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript type check
+        run: npm run lint
+
+      - name: Run unit tests (30+ assertions)
+        run: npm run test:unit
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Verify production asset output
+        run: test -f dist/index.html && test -d dist/src/assets/images
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: krikbuzz-dist
+          path: dist/
+          retention-days: 7
+
+  e2e:
+    name: Playwright E2E (${{ matrix.project }})
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop-1440, laptop-1280, tablet-768, mobile-390]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E suite for ${{ matrix.project }}
+        env:
+          CI: "true"
+          E2E_PORT: "3000"
+          JWT_SECRET: "ci-ephemeral-signing-key-not-used-in-prod"
+        run: npx playwright test --project=${{ matrix.project }}
+
+      - name: Upload Playwright report & failure artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ matrix.project }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+
+  docker-check:
+    name: Docker Production Image Check
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build production Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          tags: krikbuzz-live:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  release-and-deploy:
+    name: Publish Image & Deploy to Production
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [quality, e2e, docker-check]
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=sha,prefix=sha-
+            type=raw,value=latest
+
+      - name: Build and push production image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Trigger production deploy webhook
+        env:
+          DEPLOY_WEBHOOK_URL: ${{ secrets.PROD_DEPLOY_WEBHOOK_URL }}
+          IMAGE_REF: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+        run: |
+          if [ -z "$DEPLOY_WEBHOOK_URL" ]; then
+            echo "PROD_DEPLOY_WEBHOOK_URL secret not set; skipping webhook trigger."
+            exit 0
+          fi
+          curl -fsSL -X POST "$DEPLOY_WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -d "{\"image\":\"$IMAGE_REF\"}"
+
+      - name: Post-deploy production health check
+        env:
+          PROD_HEALTHCHECK_URL: ${{ secrets.PROD_HEALTHCHECK_URL }}
+        run: |
+          if [ -z "$PROD_HEALTHCHECK_URL" ]; then
+            echo "PROD_HEALTHCHECK_URL secret not set; skipping post-deploy health check."
+            exit 0
+          fi
+          HEALTH_URL="${PROD_HEALTHCHECK_URL%/}/api/health"
+          for i in $(seq 1 12); do
+            if curl -fsS "$HEALTH_URL" | grep -q '"status":"ok"'; then
+              echo "Production health check passed."
+              exit 0
+            fi
+            echo "Waiting for production deploy ($i/12)..."
+            sleep 5
+          done
+          echo "Production health check failed after 60s."
+          exit 1

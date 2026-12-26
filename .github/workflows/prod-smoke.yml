@@ -1,0 +1,69 @@
+name: Production Smoke Check
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Target URL to verify (e.g. https://krikbuzz.live)"
+        required: true
+        type: string
+  schedule:
+    - cron: "0 6 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Read-only Live Smoke Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Resolve target URL
+        id: target
+        env:
+          INPUT_URL: ${{ github.event.inputs.base_url }}
+          SECRET_URL: ${{ secrets.PROD_HEALTHCHECK_URL }}
+        run: |
+          URL="${INPUT_URL:-$SECRET_URL}"
+          if [ -z "$URL" ]; then
+            echo "No target URL configured (provide workflow input or PROD_HEALTHCHECK_URL secret)."
+            exit 1
+          fi
+          echo "url=${URL%/}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify API health endpoint
+        run: curl -fsS "${{ steps.target.outputs.url }}/api/health" | grep -q '"status":"ok"'
+
+      - name: Run read-only Playwright smoke suite (desktop & mobile)
+        env:
+          CI: "true"
+          BASE_URL: ${{ steps.target.outputs.url }}
+          PLAYWRIGHT_READ_ONLY: "1"
+        run: |
+          npx playwright test --project=desktop-1440 --project=mobile-390
+
+      - name: Upload smoke artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prod-smoke-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14

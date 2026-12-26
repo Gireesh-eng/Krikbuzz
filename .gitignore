@@ -7,4 +7,6 @@ coverage/
 .env*
 !.env.example
 .playwright-cli/
+playwright-report/
+test-results/
 .data/
