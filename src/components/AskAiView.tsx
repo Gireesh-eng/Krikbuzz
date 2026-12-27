@@ -14,7 +14,12 @@ import {
   Trophy,
   X,
 } from '@phosphor-icons/react';
-import type { AskScope } from '../shared/tournament-qa';
+import type {
+  AskScope,
+  AskStatItem,
+  AskStructuredContent,
+  AskStructuredSection,
+} from '../shared/tournament-qa';
 
 export type AskThreadItem =
   | {
@@ -22,6 +27,8 @@ export type AskThreadItem =
       id: string;
       question: string;
       answer: string;
+      structured?: AskStructuredContent;
+      source?: 'instant' | 'ai';
       matchTitle: string | null;
       snapshot: string | null;
       scope: AskScope;
@@ -76,6 +83,209 @@ function scopeBadgeLabel(
   if (matchTitle) parts.push(matchTitle);
   if (snapshot) parts.push(snapshot);
   return parts.join(', ');
+}
+
+function statAccentClasses(accent: AskStatItem['accent']): string {
+  switch (accent) {
+    case 'green':
+      return 'border-[#0D5C3E]/20 bg-[#EFF8F3] text-[#0D5C3E]';
+    case 'amber':
+      return 'border-[#D97706]/25 bg-[#FFFBEB] text-[#9A5B00]';
+    case 'blue':
+      return 'border-[#1D4ED8]/20 bg-[#EFF6FF] text-[#1D4ED8]';
+    case 'red':
+      return 'border-[#DC2626]/20 bg-[#FFF1F2] text-[#B91C1C]';
+    default:
+      return 'border-black/10 bg-[#F8F8FA] text-[#1C1C1C]';
+  }
+}
+
+function StructuredSectionView({ section }: { section: AskStructuredSection }) {
+  const [expanded, setExpanded] = useState(false);
+
+  if (section.type === 'table') {
+    const limit = section.initialRows ?? section.rows.length;
+    const hasMore = section.rows.length > limit;
+    const visibleRows = expanded ? section.rows : section.rows.slice(0, limit);
+    return (
+      <div className="mt-3 overflow-hidden rounded-xl border border-black/10 bg-white">
+        {section.title && (
+          <div className="border-b border-black/8 bg-[#FAFAFC] px-3 py-2 text-[11px] font-bold uppercase tracking-[0.04em] text-[#5E636E]">
+            {section.title}
+          </div>
+        )}
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[260px] border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-black/8 bg-[#FAFAFC] text-[10px] font-bold uppercase tracking-[0.04em] text-[#5F6672]">
+                {section.columns.map((col, idx) => (
+                  <th
+                    key={col}
+                    className={`whitespace-nowrap px-3 py-2 ${
+                      idx === section.columns.length - 1 ? 'text-right' : ''
+                    }`}
+                  >
+                    {col}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-black/6">
+              {visibleRows.map((row, rIdx) => (
+                <tr key={rIdx} className="hover:bg-[#FAFAFC]">
+                  {row.map((cell, cIdx) => {
+                    const isHighlight = cIdx === section.highlightCol;
+                    const isLast = cIdx === row.length - 1;
+                    const isFirst = cIdx === 0;
+                    return (
+                      <td
+                        key={cIdx}
+                        className={`whitespace-nowrap px-3 py-2 tabular-nums ${
+                          isLast ? 'text-right' : ''
+                        } ${
+                          isHighlight
+                            ? 'font-bold text-[#0D5C3E]'
+                            : isFirst
+                            ? 'font-mono font-semibold text-[#4A515D]'
+                            : 'text-[#2A2D32]'
+                        }`}
+                      >
+                        {cell}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {hasMore && (
+          <button
+            type="button"
+            onClick={() => setExpanded((prev) => !prev)}
+            className="w-full border-t border-black/8 bg-[#FAFAFC] px-3 py-2 text-center text-[11px] font-bold text-[#0D5C3E] transition-colors hover:bg-[#EFF8F3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0D5C3E]"
+          >
+            {expanded
+              ? 'Show fewer'
+              : `Show all ${section.rows.length} rows`}
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (section.type === 'list') {
+    const limit = section.initialItems ?? section.items.length;
+    const hasMore = section.items.length > limit;
+    const visibleItems = expanded ? section.items : section.items.slice(0, limit);
+    return (
+      <div className="mt-3 overflow-hidden rounded-xl border border-black/10 bg-white">
+        {section.title && (
+          <div className="border-b border-black/8 bg-[#FAFAFC] px-3 py-2 text-[11px] font-bold uppercase tracking-[0.04em] text-[#5E636E]">
+            {section.title}
+          </div>
+        )}
+        <ul className="divide-y divide-black/6 text-xs">
+          {visibleItems.map((entry, idx) => (
+            <li key={idx} className="flex items-center justify-between gap-2.5 px-3 py-2">
+              <div className="flex min-w-0 items-center gap-2">
+                {entry.badge && (
+                  <span className="inline-flex min-w-[36px] shrink-0 items-center justify-center rounded-md bg-[#F4F4F6] px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-[#4A515D]">
+                    {entry.badge}
+                  </span>
+                )}
+                <span className="truncate font-semibold text-[#1C1C1C]">{entry.primary}</span>
+              </div>
+              {entry.secondary && (
+                <span className="shrink-0 font-mono text-[11px] tabular-nums text-[#5E636E]">
+                  {entry.secondary}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+        {hasMore && (
+          <button
+            type="button"
+            onClick={() => setExpanded((prev) => !prev)}
+            className="w-full border-t border-black/8 bg-[#FAFAFC] px-3 py-2 text-center text-[11px] font-bold text-[#0D5C3E] transition-colors hover:bg-[#EFF8F3]"
+          >
+            {expanded ? 'Show fewer' : `Show all ${section.items.length} items`}
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-3 rounded-xl border border-black/10 bg-[#FAFAFC] px-3.5 py-2.5">
+      {section.title && (
+        <div className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.04em] text-[#5E636E]">
+          {section.title}
+        </div>
+      )}
+      <ul className="space-y-1.5 text-[13px] leading-[1.5] text-[#2A2D32]">
+        {section.items.map((line, idx) => (
+          <li key={idx} className="flex items-start gap-2">
+            <span
+              className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0D5C3E]"
+              aria-hidden="true"
+            />
+            <span className="min-w-0 flex-1 break-words">{line}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function PlainTextAnswer({ text }: { text: string }) {
+  const lines = text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  if (lines.length > 1) {
+    return (
+      <div className="mt-2 space-y-1.5 text-sm leading-[1.6] text-[#2A2D32]">
+        {lines.map((line, idx) => {
+          const isBullet = /^[-*•]\s+/.test(line);
+          const clean = line.replace(/^[-*•]\s+/, '');
+          if (isBullet) {
+            return (
+              <div key={idx} className="flex items-start gap-2">
+                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0D5C3E]" aria-hidden="true" />
+                <span className="min-w-0 flex-1 break-words">{clean}</span>
+              </div>
+            );
+          }
+          return (
+            <p key={idx} className="break-words">
+              {clean}
+            </p>
+          );
+        })}
+      </div>
+    );
+  }
+
+  // Split long multi-sentence single-line responses into breathable paragraphs
+  if (text.length > 220) {
+    const sentences = text.match(/[^.!?]+[.!?]+(?:\s|$)/g);
+    if (sentences && sentences.length >= 2) {
+      return (
+        <div className="mt-2 space-y-1.5 text-sm leading-[1.6] text-[#2A2D32]">
+          {sentences.map((s, idx) => (
+            <p key={idx} className="break-words">
+              {s.trim()}
+            </p>
+          ))}
+        </div>
+      );
+    }
+  }
+
+  return <p className="mt-2 break-words text-sm leading-[1.6] text-[#2A2D32]">{text}</p>;
 }
 
 interface SpeechRecognitionLike {
@@ -387,9 +597,44 @@ export function AskAiView({
                   </span>
                 </div>
 
-                <p className="mt-2 text-sm leading-[1.6] text-[#2A2D32]">{item.answer}</p>
+                {item.structured ? (
+                  <div className="mt-2.5">
+                    {item.structured.headline && (
+                      <div className="font-display text-[15px] font-extrabold tracking-[-0.015em] text-[#0B3A27]">
+                        {item.structured.headline}
+                      </div>
+                    )}
+                    {item.structured.subtitle && (
+                      <p className="mt-0.5 text-xs font-medium text-[#5E636E]">
+                        {item.structured.subtitle}
+                      </p>
+                    )}
+                    {item.structured.stats && item.structured.stats.length > 0 && (
+                      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        {item.structured.stats.map((stat) => (
+                          <div
+                            key={`${stat.label}-${stat.value}`}
+                            className={`rounded-xl border px-3 py-2 ${statAccentClasses(stat.accent)}`}
+                          >
+                            <div className="truncate text-[10px] font-bold uppercase tracking-[0.04em] opacity-80">
+                              {stat.label}
+                            </div>
+                            <div className="mt-0.5 truncate font-mono text-sm font-extrabold tabular-nums">
+                              {stat.value}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {item.structured.sections?.map((section, sIdx) => (
+                      <StructuredSectionView key={sIdx} section={section} />
+                    ))}
+                  </div>
+                ) : (
+                  <PlainTextAnswer text={item.answer} />
+                )}
 
-                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <div className="mt-2.5 flex flex-wrap items-center gap-3">
                   <span
                     className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${
                       item.scope === 'clarify'
@@ -411,6 +656,11 @@ export function AskAiView({
                     />
                     {scopeBadgeLabel(item.scope, item.snapshot, item.matchTitle)}
                   </span>
+                  {item.source && (
+                    <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.04em] text-[#6B7280]">
+                      {item.source === 'instant' ? 'Instant' : 'AI'}
+                    </span>
+                  )}
                 </div>
 
                 {item.clarifyingOptions && item.clarifyingOptions.length > 0 && isLatestQa && (

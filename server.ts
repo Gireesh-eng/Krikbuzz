@@ -544,6 +544,8 @@ async function startServer(): Promise<void> {
         grounded: result.grounded,
         scope: result.scope,
         clarifyingOptions: result.clarifyingOptions,
+        structured: result.structured,
+        source: result.source,
       });
     } catch (err) {
       next(err);

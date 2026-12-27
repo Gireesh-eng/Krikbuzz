@@ -4,9 +4,11 @@ import type { TournamentState } from '../src/shared/tournament';
 import {
   answerQuestionDeterministically,
   buildCompactTournamentContext,
+  isGenericDeterministicAnswer,
   isStrictAmbiguousQuestion,
   type AskResponsePayload,
   type AskScope,
+  type AskStructuredContent,
 } from '../src/shared/tournament-qa';
 import type { BallRecord, MatchContext } from '../src/shared/types';
 import { LLM_VIEWER_IDLE_WINDOW_MS } from './config';
@@ -134,10 +136,28 @@ function parseAiAskJson(raw: string): AskResponsePayload | null {
           .map((x) => x.trim())
           .slice(0, 4)
       : undefined;
+    const bullets = Array.isArray(obj.bullets)
+      ? obj.bullets
+          .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+          .map((x) => x.trim())
+          .slice(0, 8)
+      : undefined;
+    const headline =
+      typeof obj.headline === 'string' && obj.headline.trim() ? obj.headline.trim() : undefined;
+    const structured: AskStructuredContent | undefined =
+      headline || (bullets && bullets.length > 0)
+        ? {
+            headline,
+            sections:
+              bullets && bullets.length > 0 ? [{ type: 'bullets', items: bullets }] : undefined,
+          }
+        : undefined;
     return {
       answer: obj.answer.trim(),
       grounded: true,
       scope,
+      source: 'ai',
+      structured,
       clarifyingOptions: options && options.length > 0 ? options : undefined,
     };
   } catch {
@@ -158,14 +178,19 @@ export async function answerMatchQuestion(
     liveBalls,
   });
 
-  // Immediately return clarifying chips ONLY for genuinely ambiguous short queries
-  if (isStrictAmbiguousQuestion(question)) {
-    return deterministic;
+  // Fast-path: return instant, 100% grounded deterministic answers immediately (no LLM round-trip)
+  // Covers strict ambiguous chips, past champions, points table, caps, team titles, squads, live match stats, and out-of-scope refusals.
+  if (
+    isStrictAmbiguousQuestion(question) ||
+    deterministic.scope === 'clarify' ||
+    !isGenericDeterministicAnswer(deterministic)
+  ) {
+    return { ...deterministic, source: 'instant' };
   }
 
-  // Always let gemini-helium answer real user questions (handles typos, slang, comparisons, player lookups, squads, etc.)
+  // Only invoke Gemini for open-ended/freeform questions that the deterministic engine could not directly answer
   if (!isModelAvailable(ASK_MODEL)) {
-    return deterministic;
+    return { ...deterministic, source: 'instant' };
   }
 
   const compactMatch = {
@@ -220,7 +245,7 @@ export async function answerMatchQuestion(
     'If a question is genuinely ambiguous (missing whether the user means this live match, the current season, or a past season), ask one short clarifying question with scope "clarify" and 2 to 4 concise clickable clarifyingOptions.',
     'If a question asks about unrelated topics or external real-world cricket history (e.g. weather, 2011 World Cup, IPL, biographies), politely explain you only have data for the live match and Champions T5 Cup archive.',
     'Do not use "#", "·", "—", or "–" characters.',
-    'Reply ONLY with valid JSON: {"answer":"1-3 clear concise sentences","scope":"match"|"season"|"tournament"|"clarify","clarifyingOptions":["optional short follow-up"]}.',
+    'Reply ONLY with valid JSON: {"headline":"short 3-8 word summary","answer":"1-2 clear concise sentences","bullets":["optional short key stat lines"],"scope":"match"|"season"|"tournament"|"clarify","clarifyingOptions":["optional short follow-up"]}.',
   ].join(' ');
 
   const output = await callGeminiText({
@@ -228,21 +253,42 @@ export async function answerMatchQuestion(
     systemInstruction,
     input: JSON.stringify({
       matchContext: compactMatch,
-      tournamentContext: compactTournament,
+      tournamentContext: compactTournament
+        ? {
+            ...compactTournament,
+            // Trim bulky historical arrays unless user explicitly asked about a season
+            pastChampions: compactTournament.pastChampions.map((c) =>
+              requestedSeasonHint === c.season
+                ? c
+                : {
+                    season: c.season,
+                    champion: c.champion,
+                    runnerUp: c.runnerUp,
+                    summary: c.summary,
+                    orangeCap: c.orangeCap,
+                    purpleCap: c.purpleCap,
+                    topBatters: c.topBatters,
+                    topBowlers: c.topBowlers,
+                    hasArchivedPlayerStats: c.hasArchivedPlayerStats,
+                    hasFullEventArchive: c.hasFullEventArchive,
+                  }
+            ),
+          }
+        : null,
       question,
     }),
-    timeoutMs: 14000,
+    timeoutMs: 6000,
     thinkingLevel: 'minimal',
   });
 
-  if (!output) return deterministic;
+  if (!output) return { ...deterministic, source: 'instant' };
   const parsed = parseAiAskJson(output);
   if (parsed) return parsed;
   const cleanPlain = output.replace(/^[`"']+|[`"']+$/g, '').trim();
   if (cleanPlain && !cleanPlain.startsWith('{')) {
-    return { answer: cleanPlain, grounded: true, scope: deterministic.scope };
+    return { answer: cleanPlain, grounded: true, scope: deterministic.scope, source: 'ai' };
   }
-  return deterministic;
+  return { ...deterministic, source: 'instant' };
 }
 
 const SPAM_LINK_PATTERN = /(https?:\/\/\S+|www\.\S+)/i;

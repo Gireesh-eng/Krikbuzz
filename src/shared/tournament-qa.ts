@@ -12,11 +12,55 @@ import type { BallRecord, MatchContext } from './types';
 
 export type AskScope = 'match' | 'season' | 'tournament' | 'clarify';
 
+export interface AskStatItem {
+  label: string;
+  value: string;
+  accent?: 'green' | 'amber' | 'blue' | 'red' | 'neutral';
+}
+
+export type AskStructuredSection =
+  | {
+      type: 'table';
+      title?: string;
+      columns: string[];
+      rows: string[][];
+      initialRows?: number;
+      highlightCol?: number;
+    }
+  | {
+      type: 'list';
+      title?: string;
+      items: Array<{ badge?: string; primary: string; secondary?: string }>;
+      initialItems?: number;
+    }
+  | {
+      type: 'bullets';
+      title?: string;
+      items: string[];
+    };
+
+export interface AskStructuredContent {
+  headline?: string;
+  subtitle?: string;
+  stats?: AskStatItem[];
+  sections?: AskStructuredSection[];
+}
+
 export interface AskResponsePayload {
   answer: string;
   grounded: boolean;
   scope: AskScope;
   clarifyingOptions?: string[];
+  structured?: AskStructuredContent;
+  source?: 'instant' | 'ai';
+}
+
+export function isGenericDeterministicAnswer(result: AskResponsePayload): boolean {
+  const a = result.answer;
+  return (
+    a.includes('does not contain a specific answer') ||
+    a.includes('I could not pinpoint that exact')
+  );
 }
 
 export interface CompactTournamentContext {
@@ -466,6 +510,7 @@ export function answerQuestionDeterministically(params: {
       .join(', ');
     const sortedCounts = Object.entries(compact.trophyCounts).sort((a, b) => b[1] - a[1]);
     let trophyLine = '';
+    let trophyHeadline = `${compact.name} Champions`;
     if (sortedCounts.length > 0) {
       const maxTitles = sortedCounts[0][1];
       const leaders = sortedCounts.filter(([, count]) => count === maxTitles).map(([team]) => team);
@@ -473,11 +518,35 @@ export function answerQuestionDeterministically(params: {
         leaders.length === 1
           ? ` Most titles: ${leaders[0]} with ${maxTitles}.`
           : ` Most titles: ${formatList(leaders)} with ${maxTitles} each.`;
+      trophyHeadline =
+        leaders.length === 1
+          ? `Most titles: ${leaders[0]} (${maxTitles})`
+          : `Most titles: ${formatList(leaders)} (${maxTitles} each)`;
     }
     return {
       answer: `Past champions: ${list}.${trophyLine}`,
       grounded: true,
       scope: 'tournament',
+      source: 'instant',
+      structured: {
+        headline: trophyHeadline,
+        subtitle: `${compact.pastChampions.length} completed ${compact.pastChampions.length === 1 ? 'season' : 'seasons'} archived`,
+        stats: sortedCounts.map(([team, count], idx) => ({
+          label: team,
+          value: `${count} ${count === 1 ? 'title' : 'titles'}`,
+          accent: idx === 0 || count === sortedCounts[0]?.[1] ? 'amber' : 'neutral',
+        })),
+        sections: [
+          {
+            type: 'table',
+            title: 'Season Winners',
+            columns: ['Season', 'Champion', 'Runner-up'],
+            rows: compact.pastChampions.map((c) => [`S${c.season}`, c.champion, c.runnerUp]),
+            initialRows: 8,
+            highlightCol: 1,
+          },
+        ],
+      },
     };
   }
 
@@ -489,12 +558,23 @@ export function answerQuestionDeterministically(params: {
         answer: `No defending champion yet because Season ${compact.currentSeason} is the first season on record.`,
         grounded: true,
         scope: 'tournament',
+        source: 'instant',
       };
     }
     return {
       answer: `Defending champion is ${latest.champion}, who won Season ${latest.season} by beating ${latest.runnerUp} (${latest.summary}).`,
       grounded: true,
       scope: 'tournament',
+      source: 'instant',
+      structured: {
+        headline: `Defending Champion: ${latest.champion}`,
+        subtitle: latest.summary,
+        stats: [
+          { label: 'Season', value: `Season ${latest.season}`, accent: 'blue' },
+          { label: 'Champion', value: latest.champion, accent: 'green' },
+          { label: 'Runner-up', value: latest.runnerUp, accent: 'neutral' },
+        ],
+      },
     };
   }
 
@@ -581,12 +661,31 @@ export function answerQuestionDeterministically(params: {
         const list = past.semiFinals
           .map((sf) => `${sf.stageLabel} (${sf.venue}): ${sf.teamA} ${sf.teamAScore} vs ${sf.teamB} ${sf.teamBScore} (${sf.summary})`)
           .join('; ');
-        return { answer: `Season ${past.season} semi-finals: ${list}.`, grounded: true, scope: 'tournament' };
+        return {
+          answer: `Season ${past.season} semi-finals: ${list}.`,
+          grounded: true,
+          scope: 'tournament',
+          source: 'instant',
+          structured: {
+            headline: `Season ${past.season} Semi-Finals`,
+            sections: [
+              {
+                type: 'list',
+                items: past.semiFinals.map((sf) => ({
+                  badge: sf.stageLabel.replace(/Semi-Final\s*/i, 'SF'),
+                  primary: `${sf.teamA} ${sf.teamAScore} vs ${sf.teamB} ${sf.teamBScore}`,
+                  secondary: sf.summary,
+                })),
+              },
+            ],
+          },
+        };
       }
       return {
         answer: `Season ${past.season} was won by ${past.champion} (beat ${past.runnerUp}), but semi-final scorecards were not archived for that earlier season.${archiveHint}`,
         grounded: true,
         scope: 'tournament',
+        source: 'instant',
       };
     }
     if (wantsFinalScore) {
@@ -596,28 +695,61 @@ export function answerQuestionDeterministically(params: {
           answer: `Season ${past.season} Final at ${fs.venue}: ${fs.teamA} ${fs.teamAScore} vs ${fs.teamB} ${fs.teamBScore}. ${fs.summary}.`,
           grounded: true,
           scope: 'tournament',
+          source: 'instant',
+          structured: {
+            headline: `Season ${past.season} Final`,
+            subtitle: `${fs.venue} | ${fs.summary}`,
+            stats: [
+              { label: fs.teamA, value: fs.teamAScore, accent: fs.winner === fs.teamA ? 'green' : 'neutral' },
+              { label: fs.teamB, value: fs.teamBScore, accent: fs.winner === fs.teamB ? 'green' : 'neutral' },
+            ],
+          },
         };
       }
       return {
         answer: `Season ${past.season} Final: ${past.champion} beat ${past.runnerUp} (${past.summary}). Detailed scorecard and venue were not archived for that earlier season.${archiveHint}`,
         grounded: true,
         scope: 'tournament',
+        source: 'instant',
       };
     }
     if (wantsStandings) {
       if (past.finalStandings) {
         const fmt = (rows: ArchivedStandingRow[]) =>
           rows.map((r) => `${r.team} (${r.points} pts, NRR ${r.nrr >= 0 ? '+' : ''}${r.nrr}${r.qualified ? ', Q' : ''})`).join(', ');
+        const toArchivedTable = (title: string, rows: ArchivedStandingRow[]): AskStructuredSection => ({
+          type: 'table',
+          title,
+          columns: ['Team', 'P', 'W', 'L', 'Pts', 'NRR'],
+          rows: rows.map((r) => [
+            r.qualified ? `${r.team} (Q)` : r.team,
+            String(r.played),
+            String(r.won),
+            String(r.lost),
+            String(r.points),
+            `${r.nrr >= 0 ? '+' : ''}${r.nrr}`,
+          ]),
+          highlightCol: 4,
+        });
         return {
           answer: `Season ${past.season} final standings. Group A: ${fmt(past.finalStandings.groupA)}. Group B: ${fmt(past.finalStandings.groupB)}.`,
           grounded: true,
           scope: 'tournament',
+          source: 'instant',
+          structured: {
+            headline: `Season ${past.season} Final Standings`,
+            sections: [
+              toArchivedTable('Group A', past.finalStandings.groupA),
+              toArchivedTable('Group B', past.finalStandings.groupB),
+            ],
+          },
         };
       }
       return {
         answer: `Season ${past.season} was won by ${past.champion} (beat ${past.runnerUp}), but final group standings were not archived for that earlier season.${archiveHint}`,
         grounded: true,
         scope: 'tournament',
+        source: 'instant',
       };
     }
     if (wantsMostSixes && past.records?.mostSixes) {
@@ -709,6 +841,21 @@ export function answerQuestionDeterministically(params: {
         }`,
         grounded: true,
         scope: 'tournament',
+        source: 'instant',
+        structured: {
+          headline: `Season ${past.season} Champion: ${past.champion}`,
+          subtitle: past.summary,
+          stats: [
+            { label: 'Champion', value: past.champion, accent: 'green' },
+            { label: 'Runner-up', value: past.runnerUp, accent: 'neutral' },
+            ...(past.orangeCap
+              ? [{ label: 'Orange Cap', value: `${past.orangeCap.name} (${past.orangeCap.runs})`, accent: 'amber' as const }]
+              : []),
+            ...(past.purpleCap
+              ? [{ label: 'Purple Cap', value: `${past.purpleCap.name} (${past.purpleCap.wickets}w)`, accent: 'red' as const }]
+              : []),
+          ],
+        },
       };
     }
 
@@ -726,6 +873,20 @@ export function answerQuestionDeterministically(params: {
           answer: `Season ${past.season} results: ${list}.`,
           grounded: true,
           scope: 'tournament',
+          source: 'instant',
+          structured: {
+            headline: `Season ${past.season} Match Results`,
+            sections: [
+              {
+                type: 'list',
+                items: relevant.map((m) => ({
+                  badge: m.stageLabel.replace(/Group\s+([AB])\s+Match\s+/i, '$1').replace(/Semi-Final\s*/i, 'SF'),
+                  primary: `${m.teamA} ${m.teamAScore} vs ${m.teamB} ${m.teamBScore}`,
+                  secondary: m.summary,
+                })),
+              },
+            ],
+          },
         };
       }
     }
@@ -868,6 +1029,44 @@ export function answerQuestionDeterministically(params: {
         answer: formatTeamTitles(team, compact.pastChampions, compact.name),
         grounded: true,
         scope: 'tournament',
+        source: 'instant',
+        structured: (() => {
+          const wins = compact.pastChampions
+            .filter((c) => c.champion === team)
+            .sort((a, b) => b.season - a.season);
+          const runnerUps = compact.pastChampions
+            .filter((c) => c.runnerUp === team)
+            .sort((a, b) => b.season - a.season);
+          const combined = [
+            ...wins.map((w) => ({ season: w.season, result: 'Won', opponent: w.runnerUp })),
+            ...runnerUps.map((r) => ({ season: r.season, result: 'Runner-up', opponent: r.champion })),
+          ].sort((a, b) => b.season - a.season);
+          return {
+            headline:
+              wins.length === 0
+                ? `${team}: 0 titles so far`
+                : `${team}: ${wins.length} ${wins.length === 1 ? 'title' : 'titles'}`,
+            subtitle: `Across ${compact.pastChampions.length} completed seasons`,
+            stats: [
+              { label: 'Titles Won', value: String(wins.length), accent: wins.length > 0 ? 'green' : 'neutral' },
+              { label: 'Runner-up', value: String(runnerUps.length), accent: runnerUps.length > 0 ? 'amber' : 'neutral' },
+              { label: 'Finals', value: String(combined.length), accent: 'blue' },
+            ],
+            sections:
+              combined.length > 0
+                ? [
+                    {
+                      type: 'table',
+                      title: `${team} Final Appearances`,
+                      columns: ['Season', 'Result', 'Opponent'],
+                      rows: combined.map((row) => [`S${row.season}`, row.result, row.opponent]),
+                      initialRows: 8,
+                      highlightCol: 1,
+                    },
+                  ]
+                : undefined,
+          };
+        })(),
       };
     }
   }
@@ -882,6 +1081,19 @@ export function answerQuestionDeterministically(params: {
           : `No Orange Cap leader yet in Season ${compact.currentSeason}.`,
         grounded: true,
         scope: 'season',
+        source: 'instant',
+        structured: oc
+          ? {
+              headline: `${oc.name} (${oc.team})`,
+              subtitle: `Season ${compact.currentSeason} Orange Cap Leader`,
+              stats: [
+                { label: 'Runs', value: String(oc.runs), accent: 'amber' },
+                { label: 'Matches', value: String(oc.matches), accent: 'neutral' },
+                { label: 'High Score', value: oc.hsLabel, accent: 'green' },
+                { label: 'Strike Rate', value: String(oc.strikeRate), accent: 'blue' },
+              ],
+            }
+          : undefined,
       };
     }
     const pc = compact.currentSeasonLeaders.purpleCap;
@@ -891,6 +1103,23 @@ export function answerQuestionDeterministically(params: {
         : `No Purple Cap leader yet in Season ${compact.currentSeason}.`,
       grounded: true,
       scope: 'season',
+      source: 'instant',
+      structured: pc
+        ? {
+            headline: `${pc.name} (${pc.team})`,
+            subtitle: `Season ${compact.currentSeason} Purple Cap Leader`,
+            stats: [
+              { label: 'Wickets', value: String(pc.wickets), accent: 'red' },
+              { label: 'Matches', value: String(pc.matches), accent: 'neutral' },
+              { label: 'Best Bowling', value: pc.bestLabel, accent: 'green' },
+              {
+                label: 'Economy',
+                value: pc.economy !== null ? pc.economy.toFixed(2) : '-',
+                accent: 'blue',
+              },
+            ],
+          }
+        : undefined,
     };
   }
 
@@ -911,6 +1140,17 @@ export function answerQuestionDeterministically(params: {
         answer: `${team} in Season ${compact.currentSeason} ${groupLabel}: ${row.played} played, ${row.won} won, ${row.lost} lost, ${row.points} points, NRR ${row.nrr >= 0 ? '+' : ''}${row.nrr}${row.qualified ? ' (Qualified)' : ''}.`,
         grounded: true,
         scope: 'tournament',
+        source: 'instant',
+        structured: {
+          headline: `${team} (${groupLabel})`,
+          subtitle: `Season ${compact.currentSeason} Standing${row.qualified ? ' (Qualified)' : ''}`,
+          stats: [
+            { label: 'Played', value: String(row.played), accent: 'neutral' },
+            { label: 'Won / Lost', value: `${row.won} / ${row.lost}`, accent: 'green' },
+            { label: 'Points', value: String(row.points), accent: 'blue' },
+            { label: 'NRR', value: `${row.nrr >= 0 ? '+' : ''}${row.nrr}`, accent: row.nrr >= 0 ? 'green' : 'red' },
+          ],
+        },
       };
     }
   }
@@ -918,11 +1158,30 @@ export function answerQuestionDeterministically(params: {
   if (compact && /\b(points table|standings|qualify|qualified|top of group|group a|group b)\b/.test(q)) {
     const fmt = (rows: CompactTournamentContext['groupAStandings']) =>
       rows.map((r) => `${r.team} (${r.points} pts, NRR ${r.nrr >= 0 ? '+' : ''}${r.nrr}${r.qualified ? ', Q' : ''})`).join(', ');
+    const toTable = (title: string, rows: CompactTournamentContext['groupAStandings']): AskStructuredSection => ({
+      type: 'table',
+      title,
+      columns: ['Team', 'P', 'W', 'L', 'Pts', 'NRR'],
+      rows: rows.map((r) => [
+        r.qualified ? `${r.team} (Q)` : r.team,
+        String(r.played),
+        String(r.won),
+        String(r.lost),
+        String(r.points),
+        `${r.nrr >= 0 ? '+' : ''}${r.nrr}`,
+      ]),
+      highlightCol: 4,
+    });
     if (q.includes('group b')) {
       return {
         answer: `Season ${compact.currentSeason} Group B: ${fmt(compact.groupBStandings)}.`,
         grounded: true,
         scope: 'tournament',
+        source: 'instant',
+        structured: {
+          headline: `Season ${compact.currentSeason} Group B`,
+          sections: [toTable('Group B Standings', compact.groupBStandings)],
+        },
       };
     }
     if (q.includes('group a')) {
@@ -930,12 +1189,26 @@ export function answerQuestionDeterministically(params: {
         answer: `Season ${compact.currentSeason} Group A: ${fmt(compact.groupAStandings)}.`,
         grounded: true,
         scope: 'tournament',
+        source: 'instant',
+        structured: {
+          headline: `Season ${compact.currentSeason} Group A`,
+          sections: [toTable('Group A Standings', compact.groupAStandings)],
+        },
       };
     }
     return {
       answer: `Season ${compact.currentSeason} standings. Group A: ${fmt(compact.groupAStandings)}. Group B: ${fmt(compact.groupBStandings)}.`,
       grounded: true,
       scope: 'tournament',
+      source: 'instant',
+      structured: {
+        headline: `Season ${compact.currentSeason} Points Table`,
+        subtitle: `Stage: ${compact.stage}`,
+        sections: [
+          toTable('Group A', compact.groupAStandings),
+          toTable('Group B', compact.groupBStandings),
+        ],
+      },
     };
   }
 
@@ -951,6 +1224,7 @@ export function answerQuestionDeterministically(params: {
             : `No captain is marked for ${team}.`,
           grounded: true,
           scope: 'tournament',
+          source: 'instant',
         };
       }
       if (/\b(wicket\s*keeper|keeper|wk)\b/.test(q)) {
@@ -960,12 +1234,37 @@ export function answerQuestionDeterministically(params: {
             : `No dedicated wicketkeeper is flagged in ${team}'s listed squad.`,
           grounded: true,
           scope: 'tournament',
+          source: 'instant',
         };
       }
       return {
         answer: `${team} Playing 11: ${sq.players.join(', ')}${sq.captain ? ` (Captain: ${sq.captain})` : ''}.`,
         grounded: true,
         scope: 'tournament',
+        source: 'instant',
+        structured: {
+          headline: `${team} Playing 11`,
+          stats: [
+            ...(sq.captain ? [{ label: 'Captain', value: sq.captain, accent: 'green' as const }] : []),
+            ...(sq.wicketKeeper ? [{ label: 'Wicketkeeper', value: sq.wicketKeeper, accent: 'blue' as const }] : []),
+          ],
+          sections: [
+            {
+              type: 'list',
+              title: 'Squad',
+              items: sq.players.map((player, idx) => ({
+                badge: String(idx + 1).padStart(2, '0'),
+                primary: player,
+                secondary:
+                  player === sq.captain
+                    ? 'Captain'
+                    : player === sq.wicketKeeper
+                    ? 'Wicketkeeper'
+                    : undefined,
+              })),
+            },
+          ],
+        },
       };
     }
   }
@@ -1125,7 +1424,7 @@ export function answerQuestionDeterministically(params: {
     }
   }
 
-  // 9. Fall back to live single-match deterministic Q&A
+  // 9. Fall back to live single-match deterministic Q&A with structured KPI cards/lists
   const matchAnswer = answerMatchQuestionDeterministically(question, context);
   const isGenericFallback = matchAnswer.includes('does not contain a specific answer');
   if (compact && isGenericFallback && /\b(season|seasons|tournament|cup|trophy|title|champion|final|won|winner|points|table|cap|runner)\b/.test(q)) {
@@ -1133,6 +1432,7 @@ export function answerQuestionDeterministically(params: {
       answer: `I could not pinpoint that exact tournament question. Try asking which season a team won, who holds the Orange or Purple Cap, or pick one below.`,
       grounded: true,
       scope: 'clarify',
+      source: 'instant',
       clarifyingOptions: [
         'List all past champions',
         `Season ${compact.currentSeason} Orange Cap`,
@@ -1141,9 +1441,101 @@ export function answerQuestionDeterministically(params: {
     };
   }
 
+  let matchStructured: AskStructuredContent | undefined;
+  if (!isGenericFallback) {
+    const { scoreboard, battingStats, bowlingStats, fallOfWickets, overByOverRuns } = context;
+    if (q.includes('top scorer') || q.includes('highest score') || q.includes('most runs') || q.includes('leading batter')) {
+      const top = [...battingStats].sort((a, b) => b.runs - a.runs || a.ballsFaced - b.ballsFaced)[0];
+      if (top) {
+        matchStructured = {
+          headline: `${top.name} (Top Scorer)`,
+          subtitle: `${context.teamA} vs ${context.teamB}`,
+          stats: [
+            { label: 'Runs', value: `${top.runs} (${top.ballsFaced})`, accent: 'green' },
+            { label: 'Strike Rate', value: String(top.strikeRate), accent: 'blue' },
+            { label: '4s / 6s', value: `${top.fours} / ${top.sixes}`, accent: 'amber' },
+          ],
+        };
+      }
+    } else if (q.includes('best bowler') || q.includes('most wickets') || q.includes('leading bowler') || q.includes('top bowler')) {
+      const best = [...bowlingStats].sort(
+        (a, b) => b.wickets - a.wickets || a.economy - b.economy || a.runsConceded - b.runsConceded
+      )[0];
+      if (best && best.legalBalls > 0) {
+        matchStructured = {
+          headline: `${best.name} (Best Bowler)`,
+          subtitle: `${context.teamA} vs ${context.teamB}`,
+          stats: [
+            { label: 'Figures', value: `${best.wickets}/${best.runsConceded}`, accent: 'red' },
+            { label: 'Overs', value: best.overs, accent: 'neutral' },
+            { label: 'Economy', value: String(best.economy), accent: 'blue' },
+          ],
+        };
+      }
+    } else if (q.includes('run rate') || q.includes('crr') || q.includes('rrr') || q.includes('required') || q.includes('score') || q.includes('total') || q.includes('target')) {
+      matchStructured = {
+        headline: `${scoreboard.battingTeam} ${scoreboard.runs}/${scoreboard.wickets} (${scoreboard.overs})`,
+        subtitle: scoreboard.target !== null ? `Chasing ${scoreboard.target} vs ${scoreboard.bowlingTeam}` : `${context.teamA} vs ${context.teamB}`,
+        stats: [
+          { label: 'CRR', value: scoreboard.runRate.toFixed(2), accent: 'green' },
+          ...(scoreboard.target !== null ? [{ label: 'Target', value: String(scoreboard.target), accent: 'amber' as const }] : []),
+          ...(scoreboard.runsNeeded !== null && scoreboard.ballsRemaining !== null
+            ? [{ label: 'Need', value: `${scoreboard.runsNeeded} off ${scoreboard.ballsRemaining}`, accent: 'blue' as const }]
+            : []),
+          ...(scoreboard.requiredRunRate !== null
+            ? [{ label: 'RRR', value: scoreboard.requiredRunRate.toFixed(2), accent: 'red' as const }]
+            : []),
+        ],
+      };
+    } else if ((q.includes('wicket') || q.includes('fow') || q.includes('fall of')) && fallOfWickets.length > 0) {
+      matchStructured = {
+        headline: `Fall of Wickets (${scoreboard.battingTeam})`,
+        sections: [
+          {
+            type: 'list',
+            items: fallOfWickets.map((f) => ({
+              badge: `${f.wicketNumber}-${f.runs}`,
+              primary: f.batter,
+              secondary: `${f.overs} ov`,
+            })),
+          },
+        ],
+      };
+    } else if ((q.includes('last over') || q.includes('previous over') || q.includes('highest over') || q.includes('expensive')) && overByOverRuns.length > 0) {
+      const targetOver =
+        q.includes('highest') || q.includes('expensive') || q.includes('most')
+          ? [...overByOverRuns].sort((a, b) => b.runs - a.runs)[0]
+          : overByOverRuns[overByOverRuns.length - 1];
+      matchStructured = {
+        headline: `Over ${targetOver.over}: ${targetOver.runs} runs`,
+        stats: [
+          { label: 'Runs', value: String(targetOver.runs), accent: 'green' },
+          { label: 'Wickets', value: String(targetOver.wickets), accent: targetOver.wickets > 0 ? 'red' : 'neutral' },
+          { label: 'Deliveries', value: targetOver.balls.join(' '), accent: 'neutral' },
+        ],
+      };
+    } else if (q.includes('crease') || q.includes('batting now') || q.includes('striker') || q.includes('bowler')) {
+      const items: Array<{ badge?: string; primary: string; secondary?: string }> = [];
+      if (context.currentStriker) {
+        items.push({ badge: 'BAT*', primary: context.currentStriker.name, secondary: `${context.currentStriker.runs} (${context.currentStriker.ballsFaced})` });
+      }
+      if (context.currentNonStriker) {
+        items.push({ badge: 'BAT', primary: context.currentNonStriker.name, secondary: `${context.currentNonStriker.runs} (${context.currentNonStriker.ballsFaced})` });
+      }
+      if (context.currentBowler) {
+        items.push({ badge: 'BWL', primary: context.currentBowler.name, secondary: `${context.currentBowler.wickets}/${context.currentBowler.runsConceded} (${context.currentBowler.overs})` });
+      }
+      if (items.length > 0) {
+        matchStructured = { headline: 'At the Crease', sections: [{ type: 'list', items }] };
+      }
+    }
+  }
+
   return {
     answer: matchAnswer,
     grounded: true,
     scope: 'match',
+    source: 'instant',
+    structured: matchStructured,
   };
 }

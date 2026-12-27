@@ -11,6 +11,7 @@ import {
 import {
   answerQuestionDeterministically,
   buildCompactTournamentContext,
+  isGenericDeterministicAnswer,
   isStrictAmbiguousQuestion,
 } from './tournament-qa';
 import type { BallRecord, ScoreboardSnapshot } from './types';
@@ -423,6 +424,52 @@ test('fuzzy team matching handles typos and missing spaces including "which seas
   assert.equal(isStrictAmbiguousQuestion('Who won?'), true);
   assert.equal(isStrictAmbiguousQuestion('which seasons newzeland won'), false);
   assert.equal(isStrictAmbiguousQuestion('who is the captain of India?'), false);
+
+  // Structured response payloads & instant fast-path helper
+  const allChampsStructured = answerQuestionDeterministically({
+    question: 'List all past champions',
+    context: ctx,
+    tournament: t,
+  });
+  assert.equal(allChampsStructured.source, 'instant');
+  assert.equal(isGenericDeterministicAnswer(allChampsStructured), false);
+  assert.ok(allChampsStructured.structured?.headline);
+  assert.ok((allChampsStructured.structured?.stats?.length ?? 0) >= 5);
+  assert.ok(
+    allChampsStructured.structured?.stats?.some(
+      (s) => s.label === 'New Zealand' && s.value === '3 titles'
+    )
+  );
+  const champsTable = allChampsStructured.structured?.sections?.[0];
+  assert.equal(champsTable?.type, 'table');
+  if (champsTable?.type === 'table') {
+    assert.equal(champsTable.rows.length, 9);
+    assert.equal(champsTable.initialRows, 8);
+  }
+
+  const nzStructured = answerQuestionDeterministically({
+    question: 'which seasons newzeland won',
+    context: ctx,
+    tournament: t,
+  });
+  assert.equal(nzStructured.source, 'instant');
+  assert.ok((nzStructured.structured?.stats?.length ?? 0) >= 3);
+  assert.equal(nzStructured.structured?.sections?.[0]?.type, 'table');
+
+  const pointsStructured = answerQuestionDeterministically({
+    question: 'Show current points table',
+    context: ctx,
+    tournament: t,
+  });
+  assert.equal(pointsStructured.source, 'instant');
+  assert.equal(pointsStructured.structured?.sections?.length, 2);
+
+  const genericRes = answerQuestionDeterministically({
+    question: 'tell me something completely unrelated about zebras',
+    context: ctx,
+    tournament: t,
+  });
+  assert.equal(isGenericDeterministicAnswer(genericRes), true);
 });
 
 

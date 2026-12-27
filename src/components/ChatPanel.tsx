@@ -127,6 +127,13 @@ export function ChatPanel({
     return () => clearInterval(t);
   }, [cooldown]);
 
+  const activeUserIdRef = useRef<string | null>(user?.id ?? null);
+  useEffect(() => {
+    activeUserIdRef.current = user?.id ?? null;
+    setError(null);
+    setCooldown(0);
+  }, [user?.id]);
+
   const fanMessageCount = useMemo(
     () => messages.filter((m) => m.kind !== 'system').length,
     [messages]
@@ -173,11 +180,14 @@ export function ChatPanel({
     }
     onOptimisticMessage(optimisticMsg);
 
+    const senderUserId = user.id;
     try {
       const res = await api.sendChat(matchId, trimmed, token);
       onMessageConfirmed(tempId, res.message);
     } catch (err) {
       onMessageFailed(tempId);
+      // Do not leak a rejected draft or alert into guest mode or a different signed-in account
+      if (activeUserIdRef.current !== senderUserId) return;
       if (!fromChip) {
         setText((current) => current || trimmed);
       }

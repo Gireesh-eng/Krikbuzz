@@ -10,7 +10,7 @@ import type {
   PublicUser,
 } from '../shared/types';
 import type { TournamentState } from '../shared/tournament';
-import type { AskScope } from '../shared/tournament-qa';
+import type { AskScope, AskStructuredContent } from '../shared/tournament-qa';
 
 export class ApiError extends Error {
   status: number;
@@ -165,6 +165,8 @@ export const api = {
     grounded: boolean;
     scope?: AskScope;
     clarifyingOptions?: string[];
+    structured?: AskStructuredContent;
+    source?: 'instant' | 'ai';
   }> {
     return request(`/api/matches/${encodeURIComponent(matchId)}/ask`, {
       method: 'POST',

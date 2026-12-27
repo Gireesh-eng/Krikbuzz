@@ -697,6 +697,8 @@ export default function App() {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           question: trimmed,
           answer: res.answer,
+          structured: res.structured,
+          source: res.source,
           matchTitle: meta.title,
           snapshot: meta.snapshot,
           scope: res.scope ?? 'match',
@@ -782,9 +784,19 @@ export default function App() {
 
   function handleSignOut() {
     setAccountMenuOpen(false);
+    setFrozenView(null);
     setToken(null);
     setUser(null);
     setPredictions([]);
+    // Clear private/session-bound drafts, errors, and Q&A history on logout;
+    // keep confirmed public match chat history (room-scoped) while dropping pending optimistic rows.
+    setChatDraft('');
+    setChatMessages((prev) => prev.filter((m) => m.id >= 0));
+    setAskItems([]);
+    setAskDraft('');
+    setAskError(null);
+    setAskLastFailed(null);
+    setAskTransitionNotice(null);
     showToast('Signed out.', 'info');
   }
 
