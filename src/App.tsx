@@ -115,6 +115,9 @@ export default function App() {
       showMiniBarRef.current = visible;
       const bar = miniBarRef.current;
       if (bar) {
+        if (!visible && document.activeElement === bar) {
+          bar.blur();
+        }
         bar.dataset.visible = visible ? 'true' : 'false';
         bar.setAttribute('aria-hidden', String(!visible));
         bar.tabIndex = visible ? 0 : -1;
