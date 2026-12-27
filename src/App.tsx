@@ -692,7 +692,7 @@ export default function App() {
           setChatMessages((prev) =>
             appendMatchTransitionDivider(prev, MATCH_ID, `New match live: ${label}`)
           );
-          // Preserve Ask AI history and drafts across match transitions using an inline divider + banner
+          // Preserve Ask AI history and drafts across match transitions, replacing any leading divider so quiet tabs never stack dividers
           if (askHasQaRef.current) {
             const dividerId = `divider-${Date.now()}-${payload.loopCount}`;
             setAskItems((prev) => {
@@ -701,6 +701,7 @@ export default function App() {
               if (newest?.kind === 'divider' && newest.label === `New match live: ${label}`) {
                 return prev;
               }
+              const rest = prev.filter((item, idx) => !(idx === 0 && item.kind === 'divider'));
               return [
                 {
                   kind: 'divider',
@@ -708,7 +709,7 @@ export default function App() {
                   label: `New match live: ${label}`,
                   createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                 },
-                ...prev,
+                ...rest,
               ];
             });
             setAskTransitionNotice(
@@ -1045,7 +1046,7 @@ export default function App() {
                 }}
                 className="hidden h-9 items-center gap-1.5 rounded-full border border-black/14 bg-[#F4F4F6] px-3 text-xs font-bold text-[#0B1F17] transition-[background-color,border-color,transform] hover:border-[#0D5C3E] hover:bg-[#EFF8F3] hover:text-[#0D5C3E] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] lg:inline-flex"
               >
-                <span className="h-1.5 w-1.5 rounded-full bg-[#0D5C3E] animate-kb-live-dot" aria-hidden="true" />
+                <span className="h-2 w-2 rounded-full bg-[#10B981] animate-kb-live-dot" aria-hidden="true" />
                 <ChatCircleText size={15} weight="fill" aria-hidden="true" />
                 <span>Chat</span>
                 {unreadChatCount > 0 && (

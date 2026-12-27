@@ -84,6 +84,7 @@ export function appendMatchTransitionDivider(
   const hasRealMessage = messages.some((m) => m.kind !== 'system');
   if (!hasRealMessage) return messages;
 
+  // Replace any trailing system divider so quiet rooms never accumulate stacked "New match live" lines
   const last = messages[messages.length - 1];
   if (last && last.kind === 'system' && last.text === cleanLabel) {
     return messages;
@@ -99,6 +100,17 @@ export function appendMatchTransitionDivider(
     createdAt,
     kind: 'system',
   };
+
+  if (last && last.kind === 'system') {
+    const withoutTrailingDividers = [...messages];
+    while (
+      withoutTrailingDividers.length > 0 &&
+      withoutTrailingDividers[withoutTrailingDividers.length - 1].kind === 'system'
+    ) {
+      withoutTrailingDividers.pop();
+    }
+    return [...withoutTrailingDividers, divider].slice(-MAX_CHAT_HISTORY);
+  }
   return [...messages, divider].slice(-MAX_CHAT_HISTORY);
 }
 
@@ -142,5 +154,15 @@ export function mergeHydratedChatMessages(
     return a.order - b.order;
   });
 
-  return unique.map((u) => u.msg).slice(-MAX_CHAT_HISTORY);
+  // Collapse consecutive system dividers so only the latest transition divider remains between fan messages
+  const collapsed: ChatMessage[] = [];
+  for (const { msg } of unique) {
+    const prev = collapsed[collapsed.length - 1];
+    if (msg.kind === 'system' && prev && prev.kind === 'system') {
+      collapsed[collapsed.length - 1] = msg;
+    } else {
+      collapsed.push(msg);
+    }
+  }
+  return collapsed.slice(-MAX_CHAT_HISTORY);
 }

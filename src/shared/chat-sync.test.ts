@@ -99,6 +99,17 @@ test('match transition divider preserves chat history and skips empty or duplica
     '2026-12-21T10:05:05.000Z'
   );
   assert.equal(deduped.length, 2);
+
+  // Rotating through multiple matches with no fan messages replaces the trailing divider instead of stacking
+  const replaced = appendMatchTransitionDivider(
+    deduped,
+    'demo',
+    'New match live: Final: England vs India',
+    '2026-12-21T10:12:00.000Z'
+  );
+  assert.equal(replaced.length, 2);
+  assert.equal(replaced.filter((m) => m.kind === 'system').length, 1);
+  assert.equal(replaced[1].text, 'New match live: Final: England vs India');
 });
 
 test('mergeHydratedChatMessages keeps system dividers and pending optimistic messages in order', () => {

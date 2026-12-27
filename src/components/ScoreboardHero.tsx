@@ -168,7 +168,7 @@ export function ScoreboardHero({
         className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B1F17]/95 via-[#0B1F17]/78 to-[#0B1F17]/52"
       />
 
-      <div className="relative z-10 p-3.5 sm:px-6 sm:py-4">
+      <div className="relative z-10 p-4 sm:px-7 sm:py-5">
         {/* Top rail: accurate status + stage/season + controls */}
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
@@ -300,7 +300,7 @@ export function ScoreboardHero({
 
         {/* Dedicated Full-Name Matchup Line */}
         {context && (
-          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-extrabold tracking-[-0.01em] text-white sm:text-[15px]">
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-extrabold tracking-[-0.01em] text-white sm:text-[15px]">
             <span className="inline-flex items-center gap-1.5">
               <span
                 className="h-2 w-2 shrink-0 rounded-full ring-1 ring-white/30"
@@ -329,7 +329,7 @@ export function ScoreboardHero({
         )}
 
         {/* Monumental Live Score + Active Crease */}
-        <div className="mt-2 grid grid-cols-1 gap-3 lg:grid-cols-12 lg:items-center lg:gap-8">
+        <div className="mt-2.5 grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-center lg:gap-10">
           <div className="lg:col-span-7">
             {scoreboard ? (
               <>
@@ -424,7 +424,7 @@ export function ScoreboardHero({
           </div>
 
           {/* Active Crease panel */}
-          <div className="grid grid-cols-2 gap-4 rounded-xl bg-[#0D2B1F]/90 px-4 py-3 text-xs lg:col-span-5">
+          <div className="grid grid-cols-2 gap-4 rounded-xl bg-[#0D2B1F]/90 px-4 py-3.5 text-xs ring-1 ring-white/10 lg:col-span-5">
             <div className="space-y-1.5 min-w-0">
               <div className="text-[11px] font-semibold tracking-wide text-[#A8BBB1]">
                 Batting
@@ -475,7 +475,7 @@ export function ScoreboardHero({
         </div>
 
         {/* Auto-scrolling Recent deliveries strip + compact Win Probability */}
-        <div className="mt-2.5 flex items-center gap-2.5 border-t border-white/20 pt-2">
+        <div className="mt-3.5 flex items-center gap-2.5 border-t border-white/15 pt-3">
           <span className="shrink-0 text-[11px] font-semibold text-[#A8BBB1] whitespace-nowrap">
             Recent
           </span>
@@ -524,14 +524,14 @@ export function ScoreboardHero({
 
           {winProb && context && (
             <div
-              className="hidden shrink-0 items-center gap-2 border-l border-white/15 pl-3 md:flex"
+              className="hidden shrink-0 items-center gap-2.5 border-l border-white/15 pl-3.5 md:flex"
               aria-label={`Win probability: ${context.teamA} ${winProb.teamAPct} percent, ${context.teamB} ${winProb.teamBPct} percent`}
             >
-              <span className="font-mono text-[10px] font-bold tabular-nums text-[#D2DDD7]">
+              <span className="text-[11px] font-bold tabular-nums text-[#E2ECE7]">
                 {getTeamShort(context.teamA)} {winProb.teamAPct}%
               </span>
               <div
-                className="h-1.5 w-16 overflow-hidden rounded-full"
+                className="h-2 w-24 overflow-hidden rounded-full ring-1 ring-white/10"
                 style={{ backgroundColor: getTeamAccent(context.teamB) }}
               >
                 <div
@@ -542,7 +542,7 @@ export function ScoreboardHero({
                   }}
                 />
               </div>
-              <span className="font-mono text-[10px] font-bold tabular-nums text-[#D2DDD7]">
+              <span className="text-[11px] font-bold tabular-nums text-[#E2ECE7]">
                 {winProb.teamBPct}% {getTeamShort(context.teamB)}
               </span>
             </div>

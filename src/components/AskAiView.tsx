@@ -118,44 +118,57 @@ function StructuredSectionView({ section }: { section: AskStructuredSection }) {
           <table className="w-full min-w-[260px] border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-black/8 bg-[#FAFAFC] text-[10px] font-bold uppercase tracking-[0.04em] text-[#5F6672]">
-                {section.columns.map((col, idx) => (
-                  <th
-                    key={col}
-                    className={`whitespace-nowrap px-3 py-2 ${
-                      idx === section.columns.length - 1 ? 'text-right' : ''
-                    }`}
-                  >
-                    {col}
-                  </th>
-                ))}
+                {section.columns.map((col, idx) => {
+                  const isResultCol = section.columns.length === 4 && idx === 3 && /^result$/i.test(col);
+                  return (
+                    <th
+                      key={col}
+                      className={`whitespace-nowrap px-3 py-2 ${
+                        idx === section.columns.length - 1 ? 'text-right' : ''
+                      } ${isResultCol ? 'hidden sm:table-cell' : ''}`}
+                    >
+                      {col}
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody className="divide-y divide-black/6">
-              {visibleRows.map((row, rIdx) => (
-                <tr key={rIdx} className="hover:bg-[#FAFAFC]">
-                  {row.map((cell, cIdx) => {
-                    const isHighlight = cIdx === section.highlightCol;
-                    const isLast = cIdx === row.length - 1;
-                    const isFirst = cIdx === 0;
-                    return (
-                      <td
-                        key={cIdx}
-                        className={`whitespace-nowrap px-3 py-2 tabular-nums ${
-                          isLast ? 'text-right' : ''
-                        } ${
-                          isHighlight
-                            ? 'font-bold text-[#0D5C3E]'
-                            : isFirst
-                            ? 'font-mono font-semibold text-[#4A515D]'
-                            : 'text-[#2A2D32]'
-                        }`}
-                      >
-                        {cell}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
+              {visibleRows.map((row, rIdx) => {
+                const hasMobileResult =
+                  section.columns.length === 4 && /^result$/i.test(section.columns[3]);
+                return (
+                  <tr key={rIdx} className="hover:bg-[#FAFAFC]">
+                    {row.map((cell, cIdx) => {
+                      const isHighlight = cIdx === section.highlightCol;
+                      const isLast = cIdx === row.length - 1;
+                      const isFirst = cIdx === 0;
+                      const isHiddenResult = hasMobileResult && cIdx === 3;
+                      return (
+                        <td
+                          key={cIdx}
+                          className={`px-3 py-2 tabular-nums ${
+                            isLast ? 'text-right whitespace-nowrap' : 'whitespace-nowrap'
+                          } ${isHiddenResult ? 'hidden sm:table-cell' : ''} ${
+                            isHighlight
+                              ? 'font-bold text-[#0D5C3E]'
+                              : isFirst
+                              ? 'font-semibold text-[#4A515D]'
+                              : 'text-[#2A2D32]'
+                          }`}
+                        >
+                          <div>{cell}</div>
+                          {hasMobileResult && isHighlight && row[3] && (
+                            <div className="mt-0.5 text-[10px] font-normal text-[#5F6672] sm:hidden">
+                              {row[3].replace(/^.+\s+won\s+by\s+/i, 'won by ')}
+                            </div>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -615,7 +628,7 @@ export function AskAiView({
                       {item.question}
                     </h3>
                   </div>
-                  <span className="shrink-0 pt-1 font-mono text-[10px] tabular-nums text-[#5F6672]">
+                  <span className="shrink-0 pt-1 text-[10px] font-medium tabular-nums text-[#5F6672]">
                     {item.createdAt}
                   </span>
                 </div>

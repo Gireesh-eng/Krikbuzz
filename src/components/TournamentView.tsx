@@ -312,10 +312,19 @@ export function TournamentView({ tournament, liveTeams = [] }: TournamentViewPro
             })}
           </div>
 
-          {/* Hairline bracket connector */}
+          {/* Hairline bracket connector (advancing semi-final paths tinted emerald) */}
           <div className="hidden h-full flex-col items-center justify-center sm:flex" aria-hidden="true">
-            <svg viewBox="0 0 28 140" className="h-[130px] w-7 text-black/20" fill="none">
-              <path d="M0 32 H14 V108 H0 M14 70 H28" stroke="currentColor" strokeWidth="1.5" />
+            <svg viewBox="0 0 28 140" className="h-[130px] w-7" fill="none">
+              <path
+                d="M0 32 H14 V70 H28"
+                stroke={sf1?.result ? '#0D5C3E' : 'rgba(16,24,32,0.2)'}
+                strokeWidth={sf1?.result ? '2' : '1.5'}
+              />
+              <path
+                d="M0 108 H14 V70 H28"
+                stroke={sf2?.result ? '#0D5C3E' : 'rgba(16,24,32,0.2)'}
+                strokeWidth={sf2?.result ? '2' : '1.5'}
+              />
             </svg>
           </div>
 

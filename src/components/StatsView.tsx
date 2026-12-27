@@ -600,7 +600,12 @@ export function StatsView({
                           {idx + 1}
                         </span>
                         <span className="truncate">{batter.name}</span>
-                        <span className="shrink-0 font-mono text-[10px] font-semibold text-[#5F6672]">
+                        <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[10px] font-semibold text-[#5F6672]">
+                          <span
+                            className="h-2 w-2 rounded-full ring-1 ring-black/10"
+                            style={{ backgroundColor: getTeamAccent(batter.team) }}
+                            aria-hidden="true"
+                          />
                           {getTeamShort(batter.team)}
                         </span>
                       </div>
@@ -702,7 +707,12 @@ export function StatsView({
                           {idx + 1}
                         </span>
                         <span className="truncate">{bowler.name}</span>
-                        <span className="shrink-0 font-mono text-[10px] font-semibold text-[#5F6672]">
+                        <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[10px] font-semibold text-[#5F6672]">
+                          <span
+                            className="h-2 w-2 rounded-full ring-1 ring-black/10"
+                            style={{ backgroundColor: getTeamAccent(bowler.team) }}
+                            aria-hidden="true"
+                          />
                           {getTeamShort(bowler.team)}
                         </span>
                       </div>
