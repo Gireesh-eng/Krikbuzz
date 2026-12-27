@@ -57,7 +57,7 @@ function GroupTable({
                 >
                   <td className="px-4 py-2.5 sm:px-5">
                     <div className="flex items-center gap-2">
-                      <span className="w-4 font-mono text-[11px] font-bold tabular-nums text-[#696969]">
+                      <span className="w-4 shrink-0 font-mono text-[11px] font-bold tabular-nums text-[#696969]">
                         {index + 1}
                       </span>
                       <span className="text-[13px] font-bold text-[#1C1C1C]">{row.team}</span>
@@ -65,9 +65,15 @@ function GroupTable({
                         <span
                           title="Playing now"
                           aria-label="Playing now"
-                          className="rounded bg-[#FEF1F2] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#D92D3A]"
+                          className="inline-flex shrink-0 items-center"
                         >
-                          Live
+                          <span
+                            className="h-2 w-2 rounded-full bg-[#E23744] animate-kb-live-dot sm:hidden"
+                            aria-hidden="true"
+                          />
+                          <span className="hidden rounded bg-[#FEF1F2] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#D92D3A] sm:inline">
+                            Live
+                          </span>
                         </span>
                       )}
                       {row.qualified && (

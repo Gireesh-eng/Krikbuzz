@@ -951,8 +951,13 @@ export default function App() {
   const compactMobileChatMode = !isDesktop && (activeTab === 'chat' || activeTab === 'ask');
   const drawerMatchSummary = effectiveContext?.scoreboard
     ? `${effectiveContext.scoreboard.battingTeam} ${effectiveContext.scoreboard.runs}/${effectiveContext.scoreboard.wickets} (${effectiveContext.scoreboard.overs})${
-        effectiveContext.scoreboard.runsNeeded !== null && effectiveContext.scoreboard.ballsRemaining !== null
+        effectiveContext.status !== 'completed' &&
+        effectiveContext.scoreboard.runsNeeded !== null &&
+        effectiveContext.scoreboard.runsNeeded > 0 &&
+        effectiveContext.scoreboard.ballsRemaining !== null
           ? `  Need ${effectiveContext.scoreboard.runsNeeded} off ${effectiveContext.scoreboard.ballsRemaining}`
+          : effectiveContext.status === 'completed' || effectiveContext.scoreboard.runsNeeded === 0
+          ? '  Final'
           : ''
       }`
     : null;
@@ -1217,13 +1222,19 @@ export default function App() {
                 )}
               </div>
               {effectiveContext?.scoreboard &&
-                effectiveContext.scoreboard.runsNeeded !== null &&
-                effectiveContext.scoreboard.ballsRemaining !== null &&
-                effectiveContext.status !== 'completed' && (
-                  <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-[#FCD34D]">
-                    Need {effectiveContext.scoreboard.runsNeeded} off {effectiveContext.scoreboard.ballsRemaining}
-                  </span>
-                )}
+              effectiveContext.status !== 'completed' &&
+              effectiveContext.scoreboard.runsNeeded !== null &&
+              effectiveContext.scoreboard.runsNeeded > 0 &&
+              effectiveContext.scoreboard.ballsRemaining !== null ? (
+                <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-[#FCD34D]">
+                  Need {effectiveContext.scoreboard.runsNeeded} off {effectiveContext.scoreboard.ballsRemaining}
+                </span>
+              ) : effectiveContext?.scoreboard &&
+                (effectiveContext.status === 'completed' || effectiveContext.scoreboard.runsNeeded === 0) ? (
+                <span className="shrink-0 font-mono text-[11px] font-semibold text-[#FCD34D]">
+                  Final
+                </span>
+              ) : null}
             </section>
           ) : (
             <ScoreboardHero

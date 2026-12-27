@@ -376,7 +376,12 @@ export async function generateInningsSummary(context: MatchContext): Promise<str
   if (!output) return fallback;
   const lines = output
     .split('\n')
-    .map((l) => l.replace(/^[-•*\d.)\s]+/, '').trim())
+    .map((l) =>
+      l
+        .replace(/^[-•*\d.)\s]+/, '')
+        .replace(/(run rate of\s+)(\d+(?:\.\d+)?)/gi, (_, prefix, num) => `${prefix}${Number(num).toFixed(2)}`)
+        .trim()
+    )
     .filter(Boolean);
   return lines.length >= 3 ? lines.slice(0, 3) : fallback;
 }
