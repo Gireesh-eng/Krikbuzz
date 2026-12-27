@@ -80,8 +80,10 @@ export function computeWinProbability(params: {
   const runsNeeded = Math.max(0, scoreboard.runsNeeded ?? 0);
   const wicketsInHand = Math.max(0, 10 - scoreboard.wickets);
   const rrr = runsNeeded / (ballsLeft / 6);
-  const parRrr = 9.5 + (wicketsInHand - 6) * 0.65;
-  const advantage = (parRrr - rrr) * 0.34 + (wicketsInHand - 6) * 0.22;
+  // T5-calibrated par run rate (~8.5–9.5 rpo with bounded wicket elasticity so early low-target chases stay realistic)
+  const effectiveWickets = Math.min(wicketsInHand, 8);
+  const parRrr = 8.4 + (effectiveWickets - 6) * 0.45;
+  const advantage = (parRrr - rrr) * 0.32 + (effectiveWickets - 6) * 0.16;
   const rawTeamB = 100 / (1 + Math.exp(-advantage));
   const teamBPct = Math.max(3, Math.min(97, Math.round(rawTeamB)));
   return { teamAPct: 100 - teamBPct, teamBPct };

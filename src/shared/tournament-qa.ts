@@ -707,9 +707,13 @@ export function answerQuestionDeterministically(params: {
     const wantsTopScorer = /\b(top\s*scorer|orange\s*cap|highest\s*scorer|leading\s*scorer|highest\s*runs?|most\s*runs?|max\s*runs?|top\s*runs?|leading\s*runs?|scored?\s+(the\s+)?(highest|most|max)|best\s*batt?er|best\s*batsm[ae]n|run\s*scorer|top\s*batt?er)\b/.test(q);
     const wantsTopWicket = /\b(top\s*wicket|purple\s*cap|highest\s*wickets?|most\s*wickets?|max\s*wickets?|best\s*bowler|top\s*bowler|leading\s*wicket|wicket[\s-]*taker|took\s+(the\s+)?(most|highest|max))\b/.test(q);
     const wantsRunnerUp = /\b(runner[\s-]?up|second\s*place|2nd\s*place|lost\s+(the\s+)?final|who\s*lost)\b/.test(q);
-    const wantsWinner = /\b(won|win|winner|champion|title|trophy|beat|defeated)\b/.test(q);
+    const wantsWinner =
+      /\b(won|win|winner|champion|title|trophy|beat|defeated)\b/.test(q) &&
+      !/\bhow many matches\b/.test(q);
     const wantsSummary = /^\s*(hey\s+)?(tell\s+me\s+about\s+|show\s+)?(season\s*\d+|s\d+)(\s+(summary|overview|details|info|recap))?\s*\??\s*$/i.test(q);
 
+    // For current season, handle top scorer / wickets / winner directly; otherwise fall through
+    // to current-season standings, squads, fixtures & records instead of falsely saying "not in archive".
     if (requestedSeason === compact.currentSeason) {
       if (wantsTopScorer) {
         const oc = compact.currentSeasonLeaders.orangeCap;
@@ -719,6 +723,7 @@ export function answerQuestionDeterministically(params: {
             : `No runs have been recorded yet in Season ${compact.currentSeason}.`,
           grounded: true,
           scope: 'season',
+          source: 'instant',
         };
       }
       if (wantsTopWicket) {
@@ -729,6 +734,7 @@ export function answerQuestionDeterministically(params: {
             : `No wickets have been recorded yet in Season ${compact.currentSeason}.`,
           grounded: true,
           scope: 'season',
+          source: 'instant',
         };
       }
       if (wantsWinner || wantsRunnerUp) {
@@ -736,12 +742,16 @@ export function answerQuestionDeterministically(params: {
           answer: `Season ${compact.currentSeason} is still in progress (${compact.stage}). No champion has been crowned yet.`,
           grounded: true,
           scope: 'tournament',
+          source: 'instant',
         };
       }
     }
 
-    const past = compact.pastChampions.find((c) => c.season === requestedSeason);
-    if (!past) {
+    const past =
+      requestedSeason === compact.currentSeason
+        ? undefined
+        : compact.pastChampions.find((c) => c.season === requestedSeason);
+    if (requestedSeason !== compact.currentSeason && !past) {
       return {
         answer: `Season ${requestedSeason} is not in the saved tournament archive. Available finished seasons: ${
           compact.pastChampions.length > 0
@@ -750,8 +760,11 @@ export function answerQuestionDeterministically(params: {
         }.`,
         grounded: true,
         scope: 'tournament',
+        source: 'instant',
       };
     }
+
+    if (past) {
 
     const archivedSeasonsList = compact.pastChampions
       .filter((c) => c.hasArchivedPlayerStats)
@@ -1051,6 +1064,7 @@ export function answerQuestionDeterministically(params: {
         `Final score of Season ${past.season}`,
       ],
     };
+    }
   }
 
   // 4. Team-filtered tournament history without a season number ("which season india won", "how many titles new zealand won", "who beat pakistan in the final")

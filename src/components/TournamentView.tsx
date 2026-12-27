@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { CalendarBlank, CheckCircle, Crown, Trophy } from '@phosphor-icons/react';
 import { formatOvers } from '../shared/cricket';
 import { getTeamShort } from '../shared/teams';
@@ -10,6 +10,7 @@ import {
 
 interface TournamentViewProps {
   tournament: TournamentState | null;
+  liveTeams?: string[];
 }
 
 type FixtureFilter = 'all' | 'A' | 'B' | 'knockout';
@@ -17,9 +18,11 @@ type FixtureFilter = 'all' | 'A' | 'B' | 'knockout';
 function GroupTable({
   title,
   rows,
+  liveTeams = [],
 }: {
   title: string;
   rows: TournamentStanding[];
+  liveTeams?: string[];
 }) {
   return (
     <section className="kb-sheet overflow-hidden">
@@ -58,6 +61,13 @@ function GroupTable({
                         {index + 1}
                       </span>
                       <span className="text-[13px] font-bold text-[#1C1C1C]">{row.team}</span>
+                      {liveTeams.includes(row.team) && (
+                        <span
+                          title="Playing now"
+                          aria-label="Playing now"
+                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E23744] animate-kb-live-dot"
+                        />
+                      )}
                       {row.qualified && (
                         <span
                           title="Qualified for semi-finals"
@@ -118,7 +128,7 @@ function GroupTable({
   );
 }
 
-export function TournamentView({ tournament }: TournamentViewProps) {
+export function TournamentView({ tournament, liveTeams = [] }: TournamentViewProps) {
   const [stageFilter, setStageFilter] = useState<FixtureFilter>('all');
 
   const filteredFixtures = useMemo(() => {
@@ -196,7 +206,7 @@ export function TournamentView({ tournament }: TournamentViewProps) {
           </span>
         </div>
 
-        <ol className="mt-4 grid grid-cols-3 gap-2" aria-label="Tournament stages">
+        <ol className="mt-3 grid grid-cols-3 gap-2" aria-label="Tournament stages">
           {stageSteps.map((stage) => {
             const isDone = stage.state === 'done';
             const isLive = stage.state === 'live';
@@ -205,25 +215,22 @@ export function TournamentView({ tournament }: TournamentViewProps) {
             return (
               <li
                 key={stage.key}
-                className={`min-w-0 rounded-xl border px-2 py-2.5 text-center sm:px-3 ${
+                className={`flex min-w-0 items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-center sm:px-3 ${
                   isLive
                     ? 'border-[#0D5C3E] bg-[#0B1F17] text-white'
                     : isDone
                     ? 'border-[#BBF7D0] bg-[#EFF8F3] text-[#0D5C3E]'
-                    : 'border-black/12 bg-[#F8F8FA] text-[#696969]'
+                    : 'border-black/10 bg-[#F8F8FA] text-[#696969]'
                 }`}
               >
-                <div className="flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-wider">
-                  {isDone && <CheckCircle size={11} weight="fill" aria-hidden="true" />}
-                  {isLive && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#E23744] animate-kb-live-dot" aria-hidden="true" />
-                  )}
-                  {isDone ? 'Done' : isLive ? 'Live' : 'Next'}
-                </div>
-                <div className="mt-1 whitespace-nowrap text-[11px] font-extrabold sm:text-xs">
+                {isDone && <CheckCircle size={12} weight="fill" aria-hidden="true" />}
+                {isLive && (
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E23744] animate-kb-live-dot" aria-hidden="true" />
+                )}
+                <span className="whitespace-nowrap text-[11px] font-extrabold sm:text-xs">
                   <span className="sm:hidden">{shortLabel}</span>
                   <span className="hidden sm:inline">{stage.label}</span>
-                </div>
+                </span>
               </li>
             );
           })}
@@ -247,10 +254,10 @@ export function TournamentView({ tournament }: TournamentViewProps) {
         )}
       </section>
 
-      {/* Group A & Group B Points Tables */}
-      <div className="grid grid-cols-1 gap-4">
-        <GroupTable title="Group A Points Table" rows={tournament.groupAStandings} />
-        <GroupTable title="Group B Points Table" rows={tournament.groupBStandings} />
+      {/* Group A & Group B Points Tables (side-by-side at xl so columns never scroll at 1024px) */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <GroupTable title="Group A Points Table" rows={tournament.groupAStandings} liveTeams={liveTeams} />
+        <GroupTable title="Group B Points Table" rows={tournament.groupBStandings} liveTeams={liveTeams} />
       </div>
 
       {/* Knockout Bracket */}

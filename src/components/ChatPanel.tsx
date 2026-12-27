@@ -4,6 +4,7 @@ import {
   ChatCircleText,
   PaperPlaneTilt,
   SignIn,
+  X,
 } from '@phosphor-icons/react';
 import { api, ApiError } from '../lib/api';
 import type { ChatMessage, PublicUser } from '../shared/types';
@@ -18,8 +19,12 @@ interface ChatPanelProps {
   onMessageConfirmed: (tempId: number, serverMsg: ChatMessage) => void;
   onMessageFailed: (tempId: number) => void;
   draft?: string;
-  onDraftChange?: (next: string) => void;
+  onDraftChange?: React.Dispatch<React.SetStateAction<string>>;
   compact?: boolean;
+  drawer?: boolean;
+  matchSummary?: string | null;
+  onClose?: () => void;
+  closeLabel?: string;
 }
 
 const QUICK_REACTIONS = [
@@ -63,17 +68,14 @@ export function ChatPanel({
   draft,
   onDraftChange,
   compact = false,
+  drawer = false,
+  matchSummary = null,
+  onClose,
+  closeLabel = 'Hide chat',
 }: ChatPanelProps) {
   const [localText, setLocalText] = useState('');
   const text = draft !== undefined ? draft : localText;
-  const setText = (next: string | ((prev: string) => string)) => {
-    const resolved = typeof next === 'function' ? next(text) : next;
-    if (onDraftChange) {
-      onDraftChange(resolved);
-    } else {
-      setLocalText(resolved);
-    }
-  };
+  const setText: React.Dispatch<React.SetStateAction<string>> = onDraftChange ?? setLocalText;
   const [error, setError] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -81,7 +83,10 @@ export function ChatPanel({
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const isNearBottomRef = useRef(true);
-  const prevCountRef = useRef(messages.length);
+  const lastMsgIdRef = useRef<number | null>(
+    messages.length > 0 ? messages[messages.length - 1].id : null
+  );
+  const sessionTokenRef = useRef<string | null>(token);
 
   function handleScroll() {
     const el = scrollRef.current;
@@ -100,14 +105,30 @@ export function ChatPanel({
     isNearBottomRef.current = true;
   }
 
+  // Always start scrolled to the latest message when opening the drawer or switching to Chat tab
   useEffect(() => {
-    const delta = messages.length - prevCountRef.current;
-    prevCountRef.current = messages.length;
-    if (delta <= 0) return;
+    const el = scrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, []);
 
-    const latest = messages[messages.length - 1];
-    const sentByMe = user?.id && latest?.userId === user.id;
+  // Track new arrivals by message ID (works even after MAX_CHAT_HISTORY=120 cap)
+  useEffect(() => {
+    const latest = messages.length > 0 ? messages[messages.length - 1] : null;
+    if (!latest || latest.id === lastMsgIdRef.current) return;
+    const prevId = lastMsgIdRef.current;
+    lastMsgIdRef.current = latest.id;
 
+    let newCount = 1;
+    if (prevId !== null) {
+      const prevIdx = messages.findIndex((m) => m.id === prevId);
+      if (prevIdx !== -1) {
+        newCount = Math.max(1, messages.length - 1 - prevIdx);
+      }
+    }
+
+    const sentByMe = user?.id && latest.userId === user.id;
     if (isNearBottomRef.current || sentByMe) {
       requestAnimationFrame(() => {
         const el = scrollRef.current;
@@ -115,7 +136,7 @@ export function ChatPanel({
       });
       setUnreadCount(0);
     } else {
-      setUnreadCount((prev) => prev + delta);
+      setUnreadCount((prev) => prev + newCount);
     }
   }, [messages, user?.id]);
 
@@ -127,12 +148,11 @@ export function ChatPanel({
     return () => clearInterval(t);
   }, [cooldown]);
 
-  const activeUserIdRef = useRef<string | null>(user?.id ?? null);
   useEffect(() => {
-    activeUserIdRef.current = user?.id ?? null;
+    sessionTokenRef.current = token;
     setError(null);
     setCooldown(0);
-  }, [user?.id]);
+  }, [token, user?.id]);
 
   const fanMessageCount = useMemo(
     () => messages.filter((m) => m.kind !== 'system').length,
@@ -180,14 +200,14 @@ export function ChatPanel({
     }
     onOptimisticMessage(optimisticMsg);
 
-    const senderUserId = user.id;
+    const senderToken = token;
     try {
       const res = await api.sendChat(matchId, trimmed, token);
       onMessageConfirmed(tempId, res.message);
     } catch (err) {
       onMessageFailed(tempId);
-      // Do not leak a rejected draft or alert into guest mode or a different signed-in account
-      if (activeUserIdRef.current !== senderUserId) return;
+      // Guard by session token so logout + quick re-login as same user never leaks old error/draft
+      if (sessionTokenRef.current !== senderToken) return;
       if (!fromChip) {
         setText((current) => current || trimmed);
       }
@@ -223,32 +243,68 @@ export function ChatPanel({
   return (
     <section
       aria-label="Live fan chat"
-      className={`kb-sheet flex flex-col overflow-hidden ${
-        compact
-          ? 'animate-kb-view h-[calc(100dvh-26rem)] min-h-[340px] max-h-[560px]'
-          : 'h-[470px] lg:h-[calc(100dvh-26.5rem)] lg:min-h-[380px] lg:max-h-[540px]'
+      className={`flex flex-col overflow-hidden ${
+        drawer
+          ? 'h-full bg-white'
+          : compact
+          ? 'kb-sheet animate-kb-view h-[calc(100dvh-56px-48px-58px-env(safe-area-inset-bottom)-56px)] min-h-[280px]'
+          : 'kb-sheet h-[420px] lg:h-[calc(100dvh-22.5rem)] lg:min-h-[290px] lg:max-h-[540px]'
       }`}
     >
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-black/10 px-4 py-3.5">
-        <div className="flex items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#EFF8F3] text-[#0D5C3E]">
+      <div className="flex items-center justify-between gap-2 border-b border-black/10 px-4 py-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#EFF8F3] text-[#0D5C3E]">
             <ChatCircleText size={16} weight="fill" />
           </span>
-          <h2 className="font-display text-sm font-extrabold tracking-[-0.015em] text-[#1C1C1C]">
-            Match Chat
-          </h2>
+          <div className="min-w-0">
+            <h2 className="truncate font-display text-sm font-extrabold leading-tight tracking-[-0.015em] text-[#1C1C1C]">
+              Match Chat
+            </h2>
+            <p className="flex items-center gap-1 text-[10px] font-semibold text-[#5F6672]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#0D5C3E] animate-kb-live-dot" aria-hidden="true" />
+              Live room
+            </p>
+          </div>
         </div>
-        <span className="font-mono text-xs font-semibold tabular-nums text-[#5F6672]">
-          {fanMessageCount}
-        </span>
+        <div className="flex shrink-0 items-center gap-2">
+          {fanMessageCount > 0 && (
+            <span className="rounded-full bg-[#F4F4F6] px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums text-[#4A515D]">
+              {fanMessageCount}
+            </span>
+          )}
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={closeLabel}
+              title={closeLabel}
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-[#5F6672] transition-colors hover:bg-[#F4F4F6] hover:text-[#1A1D21] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E]"
+            >
+              <X size={16} weight="bold" aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
+
+      {/* Pinned mini score context strip in slide-over drawer */}
+      {drawer && matchSummary && (
+        <div className="flex items-center justify-between gap-2 border-b border-black/10 bg-[#0B1F17] px-4 py-2 text-[11px] text-white">
+          <span className="inline-flex items-center gap-1.5 truncate font-mono font-bold tabular-nums text-[#74E0A8]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#E23744] animate-kb-live-dot" aria-hidden="true" />
+            {matchSummary}
+          </span>
+        </div>
+      )}
 
       {/* Message stream */}
       <div className="relative min-h-0 flex-1 bg-white">
         <div
           ref={scrollRef}
           onScroll={handleScroll}
+          role="log"
+          aria-live="polite"
+          aria-relevant="additions"
           className="h-full overflow-y-auto px-3.5 py-3"
         >
           {groupedMessages.length === 0 ? (
@@ -344,23 +400,21 @@ export function ChatPanel({
         )}
       </div>
 
-      {/* Composer + Quick Reaction Chips */}
+      {/* Composer + Quick Reaction Chips (shown to guests too for one-tap sign-in engagement) */}
       <div className="border-t border-black/10 bg-[#FAFAFC] px-3 py-2.5">
-        {user && (
-          <div className="mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {QUICK_REACTIONS.map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                disabled={cooldown > 0}
-                onClick={() => sendText(item.text, true)}
-                className="kb-chip min-h-[34px] px-3 py-1 text-[11px] font-semibold"
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {QUICK_REACTIONS.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              disabled={user !== null && cooldown > 0}
+              onClick={() => sendText(item.text, true)}
+              className="kb-chip min-h-[34px] px-3 py-1 text-[11px] font-semibold"
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
 
         {error && (
           <div

@@ -46,6 +46,7 @@ test.describe('Auth Modal, Sign-In Flow, Predict, Chat, Ask AI, and API RBAC', (
     // Close via Escape and verify trigger regains focus
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
+    await expect(signInTrigger).toBeFocused();
     errors.assertClean({ allowAuth401: true });
   });
 
@@ -74,6 +75,13 @@ test.describe('Auth Modal, Sign-In Flow, Predict, Chat, Ask AI, and API RBAC', (
     await input.fill('List all past champions');
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(askRegion).toContainText(/Season|champions|won/i, { timeout: 15_000 });
+    await expect(askRegion).toContainText(/Most titles/i);
+
+    // Lively conversational greeting returns live context + interactive follow-up chips
+    await input.fill('hi');
+    await page.getByRole('button', { name: 'Send question' }).click();
+    await expect(askRegion).toContainText(/is (live|final)/i, { timeout: 10_000 });
+    await expect(askRegion).not.toContainText('does not contain a specific answer');
 
     // Thread persists across tab switches
     await goToPrimaryView(page, 'scorecard');
@@ -172,5 +180,11 @@ test.describe('Auth Modal, Sign-In Flow, Predict, Chat, Ask AI, and API RBAC', (
       data: { action: 'step' },
     });
     expect(simUnauth.status()).toBe(401);
+
+    // Nonexistent match ask returns 404
+    const missingAsk = await request.post('/api/matches/nonexistent-match/ask', {
+      data: { question: 'who is top scorer' },
+    });
+    expect(missingAsk.status()).toBe(404);
   });
 });

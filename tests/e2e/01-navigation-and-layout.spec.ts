@@ -73,9 +73,44 @@ test.describe('Navigation, Responsive Layout, and Branding', () => {
     }
 
     if (isDesktopNav(page)) {
-      await expect(page.locator('aside').getByRole('region', { name: 'Live fan chat' })).toBeVisible();
+      // Desktop Live tab shows the toggleable right-rail chat fully within viewport
+      const chatRail = page.locator('aside').getByRole('region', { name: 'Live fan chat' });
+      await expect(chatRail).toBeVisible();
+      const vp = page.viewportSize()!;
+      const railBox = await chatRail.boundingBox();
+      if (railBox) {
+        expect(railBox.y + railBox.height, 'Desktop chat rail must not clip below viewport').toBeLessThanOrEqual(vp.height + 2);
+      }
+
+      await page.getByRole('button', { name: 'Hide chat' }).click();
+      await expect(page.locator('aside')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Show live chat rail' })).toBeVisible();
+      await page.getByRole('button', { name: 'Show live chat rail' }).click();
+      await expect(chatRail).toBeVisible();
+
+      // Non-Live tabs (e.g. Ask AI) use full width with a floating chat drawer button + focus return
+      await goToPrimaryView(page, 'ask');
+      await expect(page.locator('aside')).toHaveCount(0);
+      const floatBtn = page.getByRole('button', { name: 'Open live match chat' });
+      await expect(floatBtn).toBeVisible();
+      await floatBtn.click();
+      const drawer = page.getByRole('dialog', { name: 'Match chat drawer' });
+      await expect(drawer).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(drawer).toBeHidden();
+      await expect(floatBtn).toBeFocused();
     } else {
-      await expect(page.locator('aside')).toBeHidden();
+      await expect(page.locator('aside')).toHaveCount(0);
+      // Verify mobile Chat tab keeps its composer visible above the bottom nav bar (and only 1 #chat-input in DOM)
+      await goToPrimaryView(page, 'chat');
+      const chatRegion = page.getByRole('region', { name: 'Live fan chat' });
+      await expect(chatRegion).toBeVisible();
+      const bottomNavBox = await page.getByRole('navigation', { name: 'Mobile navigation' }).boundingBox();
+      const chatBox = await chatRegion.boundingBox();
+      if (bottomNavBox && chatBox) {
+        expect(chatBox.y + chatBox.height, 'Mobile chat panel must fit cleanly above bottom nav').toBeLessThanOrEqual(bottomNavBox.y + 4);
+      }
+      await expect(chatRegion.getByRole('button', { name: /Sign in/i })).toBeVisible();
     }
 
     errors.assertClean();

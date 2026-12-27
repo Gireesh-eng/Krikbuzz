@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 const SPLASH_KEY = 'krikbuzz_splash_seen_v1';
 

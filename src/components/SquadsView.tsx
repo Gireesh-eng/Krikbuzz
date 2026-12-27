@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ShieldCheck, Users } from '@phosphor-icons/react';
 import { formatOvers } from '../shared/cricket';
 import { resolveTeamRoster, type PlayerRole } from '../shared/teams';

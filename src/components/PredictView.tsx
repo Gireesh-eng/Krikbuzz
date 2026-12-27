@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle,
   LockSimple,
@@ -61,8 +61,18 @@ export function PredictView({
   const [selectedOver, setSelectedOver] = useState<number | null>(null);
   const [selectedBucket, setSelectedBucket] = useState<PredictionBucket>('6-10');
   const [submitting, setSubmitting] = useState(false);
+  const tokenRef = useRef<string | null>(token);
+
+  useEffect(() => {
+    tokenRef.current = token;
+  }, [token]);
 
   const targetInnings = nextOpen?.innings ?? currentInnings;
+
+  // Reset selectedOver whenever targetInnings advances (prevents silent jump from Inn 1 Ov 5 to Inn 2 Ov 5)
+  useEffect(() => {
+    setSelectedOver(null);
+  }, [targetInnings]);
   const activeOver =
     selectedOver !== null &&
     !isPredictionLocked({
@@ -103,19 +113,22 @@ export function PredictView({
       onRequireAuth();
       return;
     }
+    const reqToken = token;
     setSubmitting(true);
     try {
       const res = await api.submitPrediction(
         matchId,
         { innings: targetInnings, over: activeOver, bucket: selectedBucket },
-        token
+        reqToken
       );
+      if (tokenRef.current !== reqToken) return;
       onPredictionCreated(res.prediction);
       onToast(
         `Locked ${selectedBucket} runs for Innings ${targetInnings}, Over ${activeOver}.`,
         'success'
       );
     } catch (err) {
+      if (tokenRef.current !== reqToken) return;
       const msg = err instanceof ApiError ? err.message : 'Could not save prediction.';
       onToast(msg, 'error');
     } finally {
@@ -124,9 +137,9 @@ export function PredictView({
   }
 
   return (
-    <div className="animate-kb-view space-y-4">
+    <div className="animate-kb-view grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
       {/* Sushi Micro-Prediction Order Card */}
-      <section className="kb-sheet overflow-hidden">
+      <section className="kb-sheet overflow-hidden lg:col-span-7">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/10 px-4 py-4 sm:px-5">
           <div>
             <h2 className="font-display text-lg font-extrabold tracking-[-0.02em] text-[#1C1C1C]">
@@ -155,9 +168,14 @@ export function PredictView({
         {nextOpen && targetInnings === currentInnings && (
           <div className="border-b border-black/10 bg-[#FAFAFC] px-4 py-2.5 sm:px-5">
             <div className="flex items-center justify-between text-[11px] font-semibold text-[#5F6672]">
-              <span>Over {liveOverNum} progress</span>
+              <span>
+                Ov {activeOver} locks in{' '}
+                <strong className="font-mono font-bold text-[#0D5C3E]">
+                  {ballsUntilLock} {ballsUntilLock === 1 ? 'ball' : 'balls'}
+                </strong>
+              </span>
               <span className="font-mono tabular-nums text-[#1A1D21]">
-                {ballsInActiveOver}/6, locks in {ballsUntilLock} {ballsUntilLock === 1 ? 'ball' : 'balls'}
+                Over {liveOverNum}: {ballsInActiveOver}/6 bowled
               </span>
             </div>
             <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#E6E8ED]">
@@ -194,7 +212,7 @@ export function PredictView({
                     isSelected && !locked
                       ? 'bg-[#1A1D21] text-white shadow-[0_2px_8px_rgba(16,24,32,0.2)]'
                       : locked
-                      ? 'text-[#7B8290] line-through cursor-not-allowed'
+                      ? 'bg-black/[0.03] text-[#8A919E] cursor-not-allowed'
                       : 'text-[#3F4550] hover:bg-white'
                   }`}
                 >
@@ -283,7 +301,8 @@ export function PredictView({
         </div>
       </section>
 
-      {/* Leaderboard Card */}
+      {/* Right Rail: Leaderboard + Your Picks stacked for balanced 2-col desktop symmetry */}
+      <div className="space-y-4 lg:col-span-5">
       <section className="kb-sheet overflow-hidden">
         <div className="flex items-center justify-between gap-2 border-b border-black/10 px-4 py-3.5 sm:px-5">
           <div className="flex items-center gap-2">
@@ -302,8 +321,14 @@ export function PredictView({
         </div>
 
         {leaderboard.length === 0 ? (
-          <div className="px-5 py-9 text-center text-xs text-[#696969]">
-            Standings update automatically after the first predicted over completes.
+          <div className="px-5 py-6 text-center text-xs text-[#696969]">
+            <p className="font-semibold text-[#1C1C1C]">No scored overs yet</p>
+            <p className="mt-1">Standings update automatically right after the next over finishes.</p>
+            <div className="mt-3 flex items-center justify-center gap-2 font-mono text-[11px]">
+              <span className="rounded-md bg-[#EFF8F3] px-2 py-1 font-bold text-[#0D5C3E]">Exact +10</span>
+              <span className="rounded-md bg-[#FFFBEB] px-2 py-1 font-bold text-[#9A5B00]">Next +3</span>
+              <span className="rounded-md bg-[#F4F4F6] px-2 py-1 font-bold text-[#5F6672]">Miss 0</span>
+            </div>
           </div>
         ) : (
           <>
@@ -418,6 +443,7 @@ export function PredictView({
           </ul>
         )}
       </section>
+      </div>
     </div>
   );
 }

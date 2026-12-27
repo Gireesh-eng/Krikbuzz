@@ -131,6 +131,11 @@
     transform: scale(0.97);
   }
 
+  .kb-chip:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
   .kb-chip-active {
     background-color: var(--color-ink);
     border-color: var(--color-ink);

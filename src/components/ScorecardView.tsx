@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { TrendUp } from '@phosphor-icons/react';
 import { buildMatchContext } from '../shared/cricket';
 import { computeProjectedScore, computeWinProbability } from '../shared/match-analytics';
@@ -53,9 +53,19 @@ export function ScorecardView({
     currentInnings === 2 ? 2 : 1
   );
 
+  const hasInn2 = allBalls.some((b) => b.innings === 2) || currentInnings >= 2;
+  const effectiveSelectedInnings: 1 | 2 = selectedInnings === 2 && hasInn2 ? 2 : 1;
+
+  // Reset to 1st innings automatically when match_reset starts a new match
+  useEffect(() => {
+    if (currentInnings === 1 && !hasInn2 && selectedInnings === 2) {
+      setSelectedInnings(1);
+    }
+  }, [currentInnings, hasInn2, selectedInnings]);
+
   const innContext = useMemo(() => {
     if (!context) return null;
-    if (selectedInnings === context.scoreboard.innings) return context;
+    if (effectiveSelectedInnings === context.scoreboard.innings) return context;
     return buildMatchContext({
       matchId: context.matchId,
       title: context.title,
@@ -65,11 +75,9 @@ export function ScorecardView({
       currentInnings,
       maxOvers,
       balls: allBalls,
-      targetInnings: selectedInnings,
+      targetInnings: effectiveSelectedInnings,
     });
-  }, [context, allBalls, selectedInnings, currentInnings, maxOvers]);
-
-  const hasInn2 = allBalls.some((b) => b.innings === 2) || currentInnings >= 2;
+  }, [context, allBalls, effectiveSelectedInnings, currentInnings, maxOvers]);
 
   const liveScoreboard = context?.scoreboard ?? null;
   const winProb = useMemo(
@@ -94,7 +102,7 @@ export function ScorecardView({
 
   const sectionTabs = (
     <div
-      className="grid grid-cols-4 gap-1 rounded-xl border border-black/10 bg-[#EAEAEF] p-1"
+      className="flex items-center gap-1 border-b border-black/10 pb-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:hidden"
       role="tablist"
       aria-label="Match centre sections"
     >
@@ -107,13 +115,19 @@ export function ScorecardView({
             role="tab"
             aria-selected={active}
             onClick={() => setActiveSection(tab.key)}
-            className={`min-h-[40px] rounded-[9px] px-2 text-[11px] font-bold transition-colors whitespace-nowrap sm:text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] ${
+            className={`relative min-h-[40px] shrink-0 px-3.5 pb-2 pt-1.5 text-xs font-bold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0D5C3E] sm:px-4 sm:text-[13px] ${
               active
-                ? 'bg-[#0B1F17] text-white shadow-[0_2px_6px_rgba(11,31,23,0.2)]'
-                : 'text-[#4A515D] hover:text-[#1A1D21]'
+                ? 'text-[#0D5C3E]'
+                : 'text-[#5F6672] hover:text-[#1A1D21]'
             }`}
           >
             {tab.label}
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-x-2 bottom-0 h-[2.5px] rounded-t-full bg-[#0D5C3E] transition-[opacity,transform] duration-150 ${
+                active ? 'scale-x-100 opacity-100' : 'scale-x-50 opacity-0'
+              }`}
+            />
           </button>
         );
       })}
@@ -153,7 +167,10 @@ export function ScorecardView({
     return (
       <div className="space-y-4">
         {sectionTabs}
-        <TournamentView tournament={tournament} />
+        <TournamentView
+          tournament={tournament}
+          liveTeams={context ? [context.teamA, context.teamB] : []}
+        />
       </div>
     );
   }
@@ -177,19 +194,19 @@ export function ScorecardView({
   return (
     <div className="animate-kb-view space-y-4">
       {sectionTabs}
-      {/* Sushi segmented innings pills */}
+      {/* Compact segmented innings pills */}
       <div
-        className="grid grid-cols-2 rounded-xl bg-[#EAEAEF] p-1"
+        className="grid w-full grid-cols-2 rounded-xl bg-[#EAEAEF] p-1 sm:inline-grid sm:w-auto sm:min-w-[340px]"
         role="tablist"
         aria-label="Innings selector"
       >
         <button
           type="button"
           role="tab"
-          aria-selected={selectedInnings === 1}
+          aria-selected={effectiveSelectedInnings === 1}
           onClick={() => setSelectedInnings(1)}
-          className={`min-h-[40px] rounded-[9px] px-3 text-xs font-bold transition-colors whitespace-nowrap ${
-            selectedInnings === 1
+          className={`min-h-[40px] rounded-[9px] px-4 text-xs font-bold transition-colors whitespace-nowrap ${
+            effectiveSelectedInnings === 1
               ? 'bg-white text-[#1A1D21] shadow-[0_2px_6px_rgba(16,24,32,0.08)]'
               : 'text-[#4A515D] hover:text-[#1A1D21]'
           }`}
@@ -200,10 +217,10 @@ export function ScorecardView({
           type="button"
           role="tab"
           disabled={!hasInn2}
-          aria-selected={selectedInnings === 2}
+          aria-selected={effectiveSelectedInnings === 2}
           onClick={() => setSelectedInnings(2)}
-          className={`min-h-[40px] rounded-[9px] px-3 text-xs font-bold transition-colors whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed ${
-            selectedInnings === 2
+          className={`min-h-[40px] rounded-[9px] px-4 text-xs font-bold transition-colors whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed ${
+            effectiveSelectedInnings === 2
               ? 'bg-white text-[#1A1D21] shadow-[0_2px_6px_rgba(16,24,32,0.08)]'
               : 'text-[#4A515D] hover:text-[#1A1D21]'
           }`}
@@ -293,11 +310,11 @@ export function ScorecardView({
             <thead>
               <tr className="bg-[#F8F8FA] text-[10px] font-bold uppercase tracking-wider text-[#5F6672]">
                 <th className="whitespace-nowrap px-4 py-2.5 sm:px-5">Batter</th>
-                <th className="whitespace-nowrap px-2.5 py-2.5 text-right">R</th>
-                <th className="whitespace-nowrap px-2.5 py-2.5 text-right">B</th>
-                <th className="whitespace-nowrap px-2.5 py-2.5 text-right">4s</th>
-                <th className="whitespace-nowrap px-2.5 py-2.5 text-right">6s</th>
-                <th className="whitespace-nowrap px-4 py-2.5 text-right sm:px-5">SR</th>
+                <th className="w-12 whitespace-nowrap px-2.5 py-2.5 text-right sm:w-16">R</th>
+                <th className="w-12 whitespace-nowrap px-2.5 py-2.5 text-right sm:w-16">B</th>
+                <th className="w-12 whitespace-nowrap px-2.5 py-2.5 text-right sm:w-14">4s</th>
+                <th className="w-12 whitespace-nowrap px-2.5 py-2.5 text-right sm:w-14">6s</th>
+                <th className="w-16 whitespace-nowrap px-4 py-2.5 text-right sm:w-20 sm:px-5">SR</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-black/10">
@@ -316,7 +333,7 @@ export function ScorecardView({
                     <td className="px-4 py-3 sm:px-5">
                       <div className="text-[13px] font-bold text-[#1C1C1C]">
                         {batter.name}
-                        {batter.isStriker && <span className="ml-1 text-[#0D5C3E]">*</span>}
+                        {batter.isStriker && <span className="text-[#0D5C3E]">*</span>}
                       </div>
                       <div className="mt-0.5 text-[11px] text-[#696969]">
                         {batter.isOut
@@ -361,11 +378,11 @@ export function ScorecardView({
             <thead>
               <tr className="bg-[#F8F8FA] text-[10px] font-bold uppercase tracking-wider text-[#5F6672]">
                 <th className="whitespace-nowrap px-4 py-2.5 sm:px-5">Bowler</th>
-                <th className="whitespace-nowrap px-2.5 py-2.5 text-right">O</th>
-                <th className="whitespace-nowrap px-2.5 py-2.5 text-right">M</th>
-                <th className="whitespace-nowrap px-2.5 py-2.5 text-right">R</th>
-                <th className="whitespace-nowrap px-2.5 py-2.5 text-right">W</th>
-                <th className="whitespace-nowrap px-4 py-2.5 text-right sm:px-5">Econ</th>
+                <th className="w-12 whitespace-nowrap px-2.5 py-2.5 text-right sm:w-16">O</th>
+                <th className="w-12 whitespace-nowrap px-2.5 py-2.5 text-right sm:w-14">M</th>
+                <th className="w-12 whitespace-nowrap px-2.5 py-2.5 text-right sm:w-16">R</th>
+                <th className="w-12 whitespace-nowrap px-2.5 py-2.5 text-right sm:w-14">W</th>
+                <th className="w-16 whitespace-nowrap px-4 py-2.5 text-right sm:w-20 sm:px-5">Econ</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-black/10">
@@ -383,7 +400,7 @@ export function ScorecardView({
                   >
                     <td className="px-4 py-3 text-[13px] font-bold text-[#1C1C1C] sm:px-5">
                       {bowler.name}
-                      {bowler.isCurrent && <span className="ml-1 text-[#0D5C3E]">*</span>}
+                      {bowler.isCurrent && <span className="text-[#0D5C3E]">*</span>}
                     </td>
                     <td className="px-2.5 py-3 text-right font-mono text-xs tabular-nums text-[#5E636E]">
                       {bowler.overs}

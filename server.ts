@@ -477,11 +477,14 @@ async function startServer(): Promise<void> {
         return;
       }
 
-      // Run fast moderation check and rate limit check together without redundant DB match SELECT
-      const [limitCheck, moderation] = await Promise.all([
-        db.checkChatRateLimit(req.user!.id),
-        moderateChatMessage(parsed.data.text),
-      ]);
+      const match = await db.getMatch(matchId);
+      if (!match) {
+        res.status(404).json({ error: `Match '${matchId}' not found` });
+        return;
+      }
+
+      // Check rate limit first to avoid burning Gemini moderation quota on spam floods
+      const limitCheck = await db.checkChatRateLimit(req.user!.id);
       if (!limitCheck.allowed) {
         res.setHeader('Retry-After', String(limitCheck.retryAfterSeconds));
         res.status(429).json({
@@ -490,6 +493,8 @@ async function startServer(): Promise<void> {
         });
         return;
       }
+
+      const moderation = await moderateChatMessage(parsed.data.text);
       if (!moderation.allowed) {
         res.status(422).json({ error: moderation.reason || 'Message blocked by moderation' });
         return;
@@ -539,6 +544,7 @@ async function startServer(): Promise<void> {
         tournament,
         allBalls
       );
+      const sb = context.scoreboard;
       res.status(200).json({
         answer: result.answer,
         grounded: result.grounded,
@@ -546,6 +552,8 @@ async function startServer(): Promise<void> {
         clarifyingOptions: result.clarifyingOptions,
         structured: result.structured,
         source: result.source,
+        matchTitle: `${context.teamA} vs ${context.teamB}`,
+        snapshot: `${sb.battingTeam} ${sb.runs}/${sb.wickets} (${sb.overs} ov)`,
       });
     } catch (err) {
       next(err);

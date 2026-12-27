@@ -13,9 +13,11 @@ import { formatBallBadge, formatBallOverLabel } from '../shared/cricket';
 import {
   computePartnership,
   computeProjectedScore,
+  computeWinProbability,
 } from '../shared/match-analytics';
-import { getTeamAccent } from '../shared/teams';
+import { getTeamAccent, getTeamShort } from '../shared/teams';
 import type { BallRecord, MatchContext, PublicUser } from '../shared/types';
+import stadiumNightImg from '../assets/images/cricket_stadium_night_1797829987798.jpg';
 
 export type ConnectionState = 'live' | 'reconnecting' | 'offline';
 
@@ -34,17 +36,15 @@ interface ScoreboardHeroProps {
   paused?: boolean;
 }
 
-const STADIUM_IMAGE = '/src/assets/images/cricket_stadium_night_1797829987798.jpg';
-
 function ballStampClass(ball: BallRecord): string {
   if (ball.isWicket) return 'bg-[#E23744] text-white';
   if (ball.runsBatter === 6) return 'bg-[#2563EB] text-white';
   if (ball.runsBatter === 4) return 'bg-[#D97706] text-white';
   if (ball.extraType === 'wide' || ball.extraType === 'no-ball') {
-    return 'bg-[#364A41] text-[#EDF3F0]';
+    return 'bg-[#334A40] text-[#EDF3F0]';
   }
-  if (ball.totalRuns === 0) return 'bg-white/12 text-[#C4D3CB]';
-  return 'bg-[#1D4031] text-white';
+  if (ball.totalRuns === 0) return 'bg-white/10 text-[#96ACA0]';
+  return 'bg-[#166534] text-[#ECFDF5]';
 }
 
 function describeBallOutcome(ball: BallRecord): string {
@@ -103,14 +103,26 @@ export function ScoreboardHero({
   const projectedScore = scoreboard
     ? computeProjectedScore(scoreboard, context?.maxOvers ?? 5)
     : null;
+  const winProb =
+    context && scoreboard
+      ? computeWinProbability({
+          scoreboard,
+          status: context.status,
+          teamA: context.teamA,
+          teamB: context.teamB,
+        })
+      : null;
 
-  // Always auto-scroll the Recent deliveries strip to the right edge so the latest ball is visible
+  // Always keep the Recent deliveries strip pinned to the latest ball (instant on mount, smooth for new balls)
+  const didMountScrollRef = useRef(false);
   useEffect(() => {
     if (paused) return;
     const el = recentScrollRef.current;
     if (!el) return;
     const raf = window.requestAnimationFrame(() => {
-      el.scrollTo({ left: el.scrollWidth, behavior: latestBallSeq > 4 ? 'smooth' : 'auto' });
+      const behavior: ScrollBehavior = didMountScrollRef.current && latestBallSeq > 4 ? 'smooth' : 'auto';
+      didMountScrollRef.current = true;
+      el.scrollTo({ left: el.scrollWidth, behavior });
       setRecentScrolledLeft(el.scrollLeft > 4);
     });
     return () => window.cancelAnimationFrame(raf);
@@ -144,20 +156,19 @@ export function ScoreboardHero({
     >
       {/* Atmospheric night stadium backdrop */}
       <img
-        src={STADIUM_IMAGE}
+        src={stadiumNightImg}
         alt=""
         aria-hidden="true"
         loading="eager"
         decoding="sync"
-        referrerPolicy="no-referrer"
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-[0.22]"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-[0.36]"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[#0B1F17]/80"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B1F17]/95 via-[#0B1F17]/78 to-[#0B1F17]/52"
       />
 
-      <div className="relative z-10 p-4 sm:p-6">
+      <div className="relative z-10 p-3.5 sm:px-6 sm:py-4">
         {/* Top rail: accurate status + stage/season + controls */}
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
@@ -175,9 +186,11 @@ export function ScoreboardHero({
             <span className="font-semibold text-[#E2ECE7] whitespace-nowrap">
               {stageLabel}
             </span>
+            <span className="text-white/30" aria-hidden="true">·</span>
             <span className="font-mono text-[11px] tabular-nums text-[#A8BBB1] whitespace-nowrap">
               {seasonText}
             </span>
+            <span className="hidden text-white/30 sm:inline" aria-hidden="true">·</span>
             <span className="hidden font-mono text-[11px] tabular-nums text-[#A2B6AC] whitespace-nowrap sm:inline">
               {formatText}
             </span>
@@ -262,31 +275,32 @@ export function ScoreboardHero({
               </div>
             )}
 
-            {/* Icon-only wicket alerts toggle */}
+            {/* Wicket alerts toggle */}
             <button
               type="button"
               onClick={onEnableAlerts}
               aria-label={alertsEnabled ? 'Disable wicket alerts' : 'Enable wicket alerts'}
               aria-pressed={alertsEnabled}
               title={alertsEnabled ? 'Wicket alerts on' : 'Enable wicket alerts'}
-              className={`inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-full border transition-[background-color,border-color,transform] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7CD4A6] ${
+              className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold transition-[background-color,border-color,transform] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7CD4A6] ${
                 alertsEnabled
                   ? 'border-[#7CD4A6]/50 bg-[#0D5C3E] text-white'
                   : 'border-white/22 bg-white/10 text-white hover:bg-white/18'
               }`}
             >
               {alertsEnabled ? (
-                <BellRinging size={16} weight="fill" />
+                <BellRinging size={15} weight="fill" />
               ) : (
-                <Bell size={16} weight="regular" />
+                <Bell size={15} weight="regular" />
               )}
+              <span className="hidden sm:inline">{alertsEnabled ? 'Alerts on' : 'Alerts'}</span>
             </button>
           </div>
         </div>
 
-        {/* Dedicated Full-Name Matchup Line (always visible, never truncated) */}
+        {/* Dedicated Full-Name Matchup Line */}
         {context && (
-          <div className="mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-extrabold tracking-[-0.01em] text-white sm:text-base">
+          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-extrabold tracking-[-0.01em] text-white sm:text-[15px]">
             <span className="inline-flex items-center gap-1.5">
               <span
                 className="h-2 w-2 shrink-0 rounded-full ring-1 ring-white/30"
@@ -294,8 +308,13 @@ export function ScoreboardHero({
                 aria-hidden="true"
               />
               {context.teamA}
+              {scoreboard?.innings === 2 && context.innings1Score && (
+                <span className="font-mono text-xs font-semibold tabular-nums text-[#A8BBB1]">
+                  {context.innings1Score.runs}/{context.innings1Score.wickets}
+                </span>
+              )}
             </span>
-            <span className="text-xs font-semibold tracking-wide text-[#A8BBB1]">
+            <span className="text-[11px] font-semibold tracking-wide text-[#A8BBB1]">
               vs
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -310,85 +329,89 @@ export function ScoreboardHero({
         )}
 
         {/* Monumental Live Score + Active Crease */}
-        <div
-          className="mt-3.5 grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-end lg:gap-8"
-          aria-live={paused ? 'off' : 'polite'}
-        >
+        <div className="mt-2 grid grid-cols-1 gap-3 lg:grid-cols-12 lg:items-center lg:gap-8">
           <div className="lg:col-span-7">
             {scoreboard ? (
               <>
-                <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
-                  <h1 className="font-display text-4xl font-extrabold leading-none tracking-[-0.03em] text-white sm:text-5xl">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <h1 className="font-display text-3xl font-extrabold leading-none tracking-[-0.03em] text-white sm:text-5xl">
                     {scoreboard.battingTeam}
                   </h1>
                   <span
+                    aria-live={paused ? 'off' : 'polite'}
                     key={paused ? 'paused' : `${scoreboard.runs}-${scoreboard.wickets}`}
-                    className={`${paused ? '' : 'animate-kb-score '}inline-block origin-left font-display text-4xl font-extrabold leading-none tracking-[-0.025em] tabular-nums text-[#74E0A8] sm:text-5xl`}
+                    className={`${paused ? '' : 'animate-kb-score '}inline-block origin-left font-display text-3xl font-extrabold leading-none tracking-[-0.025em] tabular-nums text-[#74E0A8] sm:text-5xl`}
                   >
                     {scoreboard.runs}/{scoreboard.wickets}
                   </span>
-                  <span className="font-mono text-base tabular-nums text-[#C2D1C9] sm:text-lg">
+                  <span className="font-mono text-sm tabular-nums text-[#C2D1C9] sm:text-lg">
                     ({scoreboard.overs})
                   </span>
                 </div>
 
                 {/* Clean metric chips */}
-                <div className="mt-3 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-[#C7D4CD]">
+                <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#C7D4CD]">
                   <span className="font-mono tabular-nums">
                     CRR <strong className="font-bold text-white">{scoreboard.runRate.toFixed(2)}</strong>
                   </span>
-                  {scoreboard.innings === 2 && context?.innings1Score && (
-                    <span className="font-mono tabular-nums">
-                      {context.teamA} {context.innings1Score.runs}/{context.innings1Score.wickets}{' '}
-                      ({context.innings1Score.overs})
-                    </span>
-                  )}
                   {scoreboard.target !== null && (
-                    <span className="font-mono tabular-nums">
-                      Target <strong className="font-bold text-white">{scoreboard.target}</strong>
-                    </span>
+                    <>
+                      <span className="text-white/25" aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">
+                        Target <strong className="font-bold text-white">{scoreboard.target}</strong>
+                      </span>
+                    </>
                   )}
                   {scoreboard.requiredRunRate !== null && context?.status !== 'completed' && (
-                    <span
-                      title="Required Run Rate (runs per over)"
-                      className="font-mono tabular-nums"
-                    >
-                      RRR{' '}
-                      <strong className="font-bold text-[#FCD34D]">
-                        {scoreboard.requiredRunRate.toFixed(2)}/ov
-                      </strong>
-                    </span>
+                    <>
+                      <span className="text-white/25" aria-hidden="true">·</span>
+                      <span
+                        title="Required Run Rate (runs per over)"
+                        className="font-mono tabular-nums"
+                      >
+                        RRR{' '}
+                        <strong className="font-bold text-[#FCD34D]">
+                          {scoreboard.requiredRunRate.toFixed(2)}
+                        </strong>
+                      </span>
+                    </>
                   )}
                   {projectedScore !== null && context?.status !== 'completed' && (
-                    <span
-                      title="Projected total at the current run rate"
-                      className="font-mono tabular-nums"
-                    >
-                      Proj <strong className="font-bold text-white">{projectedScore}</strong>
-                    </span>
+                    <>
+                      <span className="text-white/25" aria-hidden="true">·</span>
+                      <span
+                        title="Projected total at the current run rate"
+                        className="font-mono tabular-nums"
+                      >
+                        Proj <strong className="font-bold text-white">{projectedScore}</strong>
+                      </span>
+                    </>
                   )}
                   {partnership !== null && partnership.balls > 0 && (
-                    <span
-                      title={`Current partnership for wicket ${partnership.wicketNumber}`}
-                      className="font-mono tabular-nums"
-                    >
-                      P&apos;ship{' '}
-                      <strong className="font-bold text-[#74E0A8]">
-                        {partnership.runs}({partnership.balls})
-                      </strong>
-                    </span>
+                    <>
+                      <span className="text-white/25" aria-hidden="true">·</span>
+                      <span
+                        title={`Current partnership for wicket ${partnership.wicketNumber}`}
+                        className="font-mono tabular-nums"
+                      >
+                        P&apos;ship{' '}
+                        <strong className="font-bold text-[#74E0A8]">
+                          {partnership.runs}({partnership.balls})
+                        </strong>
+                      </span>
+                    </>
                   )}
                 </div>
 
                 {context?.resultText && (
-                  <p className="mt-2.5 text-xs font-semibold text-[#FCD34D] sm:text-[13px]">
+                  <p className="mt-1.5 text-xs font-semibold text-[#FCD34D] sm:text-[13px]">
                     {context.resultText.replace(/\.$/, '')}
-                    {context.status === 'completed' ? '. Next match starting soon.' : '.'}
+                    {context.status === 'completed' ? ' · Next match starting soon' : ''}
                   </p>
                 )}
                 {!context?.resultText && context?.status === 'completed' && (
-                  <p className="mt-2.5 text-xs font-semibold text-[#FCD34D] sm:text-[13px]">
-                    Match finished. Next match starting soon.
+                  <p className="mt-1.5 text-xs font-semibold text-[#FCD34D] sm:text-[13px]">
+                    Match finished · Next match starting soon
                   </p>
                 )}
               </>
@@ -451,8 +474,8 @@ export function ScoreboardHero({
           </div>
         </div>
 
-        {/* Auto-scrolling Recent deliveries strip */}
-        <div className="mt-4 flex items-center gap-2.5 border-t border-white/15 pt-3">
+        {/* Auto-scrolling Recent deliveries strip + compact Win Probability */}
+        <div className="mt-2.5 flex items-center gap-2.5 border-t border-white/20 pt-2">
           <span className="shrink-0 text-[11px] font-semibold text-[#A8BBB1] whitespace-nowrap">
             Recent
           </span>
@@ -466,29 +489,64 @@ export function ScoreboardHero({
             <div
               ref={recentScrollRef}
               onScroll={(e) => setRecentScrolledLeft(e.currentTarget.scrollLeft > 4)}
-              className="flex items-center gap-1.5 overflow-x-auto py-1 pl-0.5 pr-1 scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="flex items-center gap-1.5 overflow-x-auto py-0.5 pl-0.5 pr-1 scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {currentInnBalls.length === 0 ? (
                 <span className="text-xs text-[#A8BBB1]">Waiting for first delivery...</span>
               ) : (
                 currentInnBalls.slice(-18).map((ball, idx, arr) => {
                   const isLatest = idx === arr.length - 1;
+                  const prev = idx > 0 ? arr[idx - 1] : null;
+                  const isNewOver = prev !== null && prev.over !== ball.over;
                   return (
-                    <span
-                      key={ball.seq}
-                      aria-label={describeBallOutcome(ball)}
-                      title={`Over ${formatBallOverLabel(ball)}: ${ball.commentary}`}
-                      className={`inline-flex h-7 min-w-[28px] shrink-0 items-center justify-center rounded-lg px-1.5 font-mono text-[11px] font-bold tabular-nums ${ballStampClass(ball)} ${
-                        isLatest && !paused ? 'animate-kb-ball ring-[1.5px] ring-white/80' : isLatest ? 'ring-[1.5px] ring-white/80' : ''
-                      }`}
-                    >
-                      {formatBallBadge(ball)}
-                    </span>
+                    <React.Fragment key={ball.seq}>
+                      {isNewOver && (
+                        <span
+                          aria-hidden="true"
+                          className="mx-0.5 h-5 w-px shrink-0 rounded-full bg-white/25"
+                        />
+                      )}
+                      <span
+                        aria-label={describeBallOutcome(ball)}
+                        title={`Over ${formatBallOverLabel(ball)}: ${ball.commentary}`}
+                        className={`inline-flex h-7 min-w-[28px] shrink-0 items-center justify-center rounded-lg px-1.5 font-mono text-[11px] font-bold tabular-nums ${ballStampClass(ball)} ${
+                          isLatest && !paused ? 'animate-kb-ball ring-[1.5px] ring-white/80' : isLatest ? 'ring-[1.5px] ring-white/80' : ''
+                        }`}
+                      >
+                        {formatBallBadge(ball)}
+                      </span>
+                    </React.Fragment>
                   );
                 })
               )}
             </div>
           </div>
+
+          {winProb && context && (
+            <div
+              className="hidden shrink-0 items-center gap-2 border-l border-white/15 pl-3 md:flex"
+              aria-label={`Win probability: ${context.teamA} ${winProb.teamAPct} percent, ${context.teamB} ${winProb.teamBPct} percent`}
+            >
+              <span className="font-mono text-[10px] font-bold tabular-nums text-[#D2DDD7]">
+                {getTeamShort(context.teamA)} {winProb.teamAPct}%
+              </span>
+              <div
+                className="h-1.5 w-16 overflow-hidden rounded-full"
+                style={{ backgroundColor: getTeamAccent(context.teamB) }}
+              >
+                <div
+                  className="h-full w-full origin-left transition-transform duration-300"
+                  style={{
+                    transform: `scaleX(${Math.max(0, Math.min(1, winProb.teamAPct / 100))})`,
+                    backgroundColor: getTeamAccent(context.teamA),
+                  }}
+                />
+              </div>
+              <span className="font-mono text-[10px] font-bold tabular-nums text-[#D2DDD7]">
+                {winProb.teamBPct}% {getTeamShort(context.teamB)}
+              </span>
+            </div>
+          )}
 
           {user?.role === 'admin' && (
             <span className="shrink-0 font-mono text-[10px] font-semibold text-[#A8BBB1]">

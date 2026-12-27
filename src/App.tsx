@@ -20,6 +20,7 @@ import { ScoreboardHero, type ConnectionState } from './components/ScoreboardHer
 import { ScorecardView, type ScorecardSection } from './components/ScorecardView';
 import { SplashScreen } from './components/SplashScreen';
 import { api, ApiError } from './lib/api';
+import { useModalFocusTrap } from './lib/useModalFocusTrap';
 import {
   appendMatchTransitionDivider,
   appendOptimisticMessage,
@@ -73,6 +74,9 @@ export default function App() {
 
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatDraft, setChatDraft] = useState('');
+  const [liveRailOpen, setLiveRailOpen] = useState(true);
+  const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [predictions, setPredictions] = useState<PredictionRecord[]>([]);
 
@@ -145,17 +149,73 @@ export default function App() {
   const reconnectAttemptRef = useRef(0);
   const alertsEnabledRef = useRef(false);
   const tokenRef = useRef<string | null>(null);
+  const userRef = useRef<PublicUser | null>(null);
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
   const mobileSheetRef = useRef<HTMLDivElement | null>(null);
+  const chatDrawerRef = useRef<HTMLDivElement | null>(null);
   const authModalOpenRef = useRef(false);
   const accountMenuOpenRef = useRef(false);
   const askDraftRef = useRef('');
   const askLoadingRef = useRef(false);
   const askHasQaRef = useRef(false);
+  const askEpochRef = useRef(0);
+  const askAbortRef = useRef<AbortController | null>(null);
+  const seenChatIdsRef = useRef<Set<number>>(new Set());
   const liveAskContextRef = useRef<{ title: string | null; snapshot: string | null }>({
     title: null,
     snapshot: null,
   });
+
+  // Track lg breakpoint cleanly so only ONE ChatPanel instance is ever mounted (zero duplicate #chat-input)
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const handleChange = () => setIsDesktop(mq.matches);
+    handleChange();
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
+  // Close desktop slide-over drawer if resizing below lg breakpoint
+  useEffect(() => {
+    if (!isDesktop && chatDrawerOpen) {
+      setChatDrawerOpen(false);
+    }
+  }, [isDesktop, chatDrawerOpen]);
+
+  const activeTabRef = useRef<TabKey>('feed');
+  const chatVisibleRef = useRef(true);
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+    const chatIsShown = isDesktop
+      ? chatDrawerOpen || ((activeTab === 'feed' || activeTab === 'chat') && liveRailOpen)
+      : activeTab === 'chat';
+    chatVisibleRef.current = chatIsShown;
+    if (chatIsShown) setUnreadChatCount(0);
+  }, [activeTab, chatDrawerOpen, liveRailOpen, isDesktop]);
+
+  // Shared focus trap, scroll lock, Escape, and focus return for chat drawer & mobile account sheet
+  const closeChatDrawer = useCallback(() => setChatDrawerOpen(false), []);
+  const closeMobileAccountMenu = useCallback(() => setAccountMenuOpen(false), []);
+  useModalFocusTrap(chatDrawerOpen && isDesktop, chatDrawerRef, closeChatDrawer);
+  useModalFocusTrap(
+    Boolean(user && accountMenuOpen && !isDesktop),
+    mobileSheetRef,
+    closeMobileAccountMenu
+  );
+
+  // Automatically close the slide-over drawer if switching back to Live with rail open
+  useEffect(() => {
+    if (activeTab === 'feed' && liveRailOpen && chatDrawerOpen) {
+      setChatDrawerOpen(false);
+    }
+  }, [activeTab, liveRailOpen, chatDrawerOpen]);
 
   useEffect(() => {
     askDraftRef.current = askDraft;
@@ -182,9 +242,12 @@ export default function App() {
     authModalOpenRef.current = authModalOpen;
     const el = bgShellRef.current;
     if (el) {
-      el.inert = authModalOpen;
+      el.inert =
+        authModalOpen ||
+        (chatDrawerOpen && isDesktop) ||
+        Boolean(user && accountMenuOpen && !isDesktop);
     }
-  }, [authModalOpen]);
+  }, [authModalOpen, chatDrawerOpen, isDesktop, user, accountMenuOpen]);
 
   useEffect(() => {
     accountMenuOpenRef.current = accountMenuOpen;
@@ -360,7 +423,9 @@ export default function App() {
     if (currentToken) {
       api
         .getPredictions(MATCH_ID, currentToken)
-        .then((res) => setPredictions(res.predictions))
+        .then((res) => {
+          if (tokenRef.current === currentToken) setPredictions(res.predictions);
+        })
         .catch(() => undefined);
     }
   }, []);
@@ -545,17 +610,26 @@ export default function App() {
 
         if (payload.type === 'chat') {
           setChatMessages((prev) => mergeIncomingChatMessage(prev, payload.message));
+          const msgId = payload.message.id;
+          const isNew = !seenChatIdsRef.current.has(msgId);
+          seenChatIdsRef.current.add(msgId);
+          const isOwnMsg = Boolean(userRef.current?.id && payload.message.userId === userRef.current.id);
+          if (isNew && !isOwnMsg && !chatVisibleRef.current && payload.message.kind !== 'system') {
+            setUnreadChatCount((prev) => prev + 1);
+          }
           return;
         }
 
         if (payload.type === 'leaderboard_update') {
           setLeaderboard(payload.leaderboard);
-          // Refresh user's scored predictions when an over finishes
+          // Refresh user's scored predictions when an over finishes (guarded by active session token)
           const currentToken = tokenRef.current;
           if (currentToken) {
             api
               .getPredictions(MATCH_ID, currentToken)
-              .then((res) => setPredictions(res.predictions))
+              .then((res) => {
+                if (tokenRef.current === currentToken) setPredictions(res.predictions);
+              })
               .catch(() => undefined);
           }
           return;
@@ -661,10 +735,14 @@ export default function App() {
     connect();
 
     const handleOnline = () => {
-      if (wsRef.current?.readyState !== WebSocket.OPEN) {
-        reconnectAttemptRef.current = 0;
-        connect();
+      const state = wsRef.current?.readyState;
+      if (state === WebSocket.OPEN || state === WebSocket.CONNECTING) return;
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
       }
+      reconnectAttemptRef.current = 0;
+      connect();
     };
     const handleOffline = () => setConnectionState('offline');
 
@@ -683,14 +761,19 @@ export default function App() {
 
   const handleAskSubmit = useCallback(async (qText: string, opts?: { fromChip?: boolean }) => {
     const trimmed = qText.trim();
-    if (!trimmed || askLoadingRef.current) return;
+    if (trimmed.length < 2 || askLoadingRef.current) return;
+    askAbortRef.current?.abort();
+    const controller = new AbortController();
+    askAbortRef.current = controller;
+    const reqEpoch = ++askEpochRef.current;
     askLoadingRef.current = true;
     setAskLoading(true);
     setAskError(null);
     setAskLastFailed(null);
     const meta = liveAskContextRef.current;
     try {
-      const res = await api.askMatch(MATCH_ID, trimmed);
+      const res = await api.askMatch(MATCH_ID, trimmed, controller.signal);
+      if (askEpochRef.current !== reqEpoch) return;
       setAskItems((prev) => [
         {
           kind: 'qa',
@@ -699,8 +782,8 @@ export default function App() {
           answer: res.answer,
           structured: res.structured,
           source: res.source,
-          matchTitle: meta.title,
-          snapshot: meta.snapshot,
+          matchTitle: res.matchTitle ?? meta.title,
+          snapshot: res.snapshot ?? meta.snapshot,
           scope: res.scope ?? 'match',
           clarifyingOptions: res.clarifyingOptions,
           createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -712,11 +795,14 @@ export default function App() {
         setAskDraft((current) => (current.trim() === trimmed ? '' : current));
       }
     } catch (err) {
+      if (askEpochRef.current !== reqEpoch || controller.signal.aborted) return;
       setAskLastFailed(trimmed);
       setAskError(err instanceof ApiError ? err.message : 'Unable to check match stats right now.');
     } finally {
-      askLoadingRef.current = false;
-      setAskLoading(false);
+      if (askEpochRef.current === reqEpoch) {
+        askLoadingRef.current = false;
+        setAskLoading(false);
+      }
     }
   }, []);
 
@@ -791,7 +877,13 @@ export default function App() {
     // Clear private/session-bound drafts, errors, and Q&A history on logout;
     // keep confirmed public match chat history (room-scoped) while dropping pending optimistic rows.
     setChatDraft('');
+    setUnreadChatCount(0);
+    setChatDrawerOpen(false);
     setChatMessages((prev) => prev.filter((m) => m.id >= 0));
+    askEpochRef.current += 1;
+    askAbortRef.current?.abort();
+    askLoadingRef.current = false;
+    setAskLoading(false);
     setAskItems([]);
     setAskDraft('');
     setAskError(null);
@@ -815,6 +907,7 @@ export default function App() {
   }> = [
     { id: 'feed', label: 'Live', tab: 'feed' },
     { id: 'scorecard', label: 'Scorecard', tab: 'scorecard', section: 'card' },
+    { id: 'squads', label: 'Playing 11', tab: 'scorecard', section: 'squads' },
     { id: 'stats', label: 'Stats', tab: 'scorecard', section: 'stats' },
     { id: 'tournament', label: 'Tournament', tab: 'scorecard', section: 'tournament' },
     { id: 'predict', label: 'Predict', tab: 'predict' },
@@ -842,8 +935,18 @@ export default function App() {
     ? { ...displayContextRaw, status: displayStatus }
     : null;
 
+  const showDesktopLiveRail = isDesktop && (activeTab === 'feed' || activeTab === 'chat') && liveRailOpen;
+  const compactMobileChatMode = !isDesktop && activeTab === 'chat';
+  const drawerMatchSummary = effectiveContext?.scoreboard
+    ? `${effectiveContext.scoreboard.battingTeam} ${effectiveContext.scoreboard.runs}/${effectiveContext.scoreboard.wickets} (${effectiveContext.scoreboard.overs})${
+        effectiveContext.scoreboard.runsNeeded !== null && effectiveContext.scoreboard.ballsRemaining !== null
+          ? `  Need ${effectiveContext.scoreboard.runsNeeded} off ${effectiveContext.scoreboard.ballsRemaining}`
+          : ''
+      }`
+    : null;
+
   return (
-    <div className="min-h-screen bg-[#F4F4F6] text-[#1C1C1C] pb-24 lg:pb-12">
+    <div className="min-h-screen bg-[#F4F4F6] text-[#1C1C1C] pb-24 lg:pb-24">
       <a
         href="#top"
         className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-lg focus:bg-[#0D5C3E] focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-white focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
@@ -890,10 +993,7 @@ export default function App() {
             {desktopNavItems.map((item) => {
               const active =
                 item.tab === 'scorecard'
-                  ? activeTab === 'scorecard' &&
-                    (item.section === 'card'
-                      ? scorecardSection === 'card' || scorecardSection === 'squads'
-                      : scorecardSection === item.section)
+                  ? activeTab === 'scorecard' && scorecardSection === item.section
                   : activeTab === item.tab || (activeTab === 'chat' && item.tab === 'feed');
               return (
                 <button
@@ -1049,7 +1149,7 @@ export default function App() {
       )}
 
       {/* Main Content Scaffolding */}
-      <main id="top" className="mx-auto max-w-7xl space-y-5 px-4 pt-[72px] sm:px-6 sm:pt-[76px]">
+      <main id="top" tabIndex={-1} className="mx-auto max-w-7xl space-y-4 px-4 pt-[72px] sm:px-6 sm:pt-[76px] focus:outline-none">
         {loadError && (
           <div
             role="alert"
@@ -1067,30 +1167,75 @@ export default function App() {
         )}
 
         <div ref={heroWrapRef}>
-          <ScoreboardHero
-            context={effectiveContext}
-            connectionState={connectionState}
-            simulatorRunning={simulatorRunning}
-            loopCount={loopCount}
-            tournamentSeason={tournament?.season ?? null}
-            recentBalls={displayBalls}
-            user={user}
-            alertsEnabled={alertsEnabled}
-            onEnableAlerts={handleEnableAlerts}
-            onAdminAction={handleAdminAction}
-            adminBusy={adminBusy}
-            paused={authModalOpen}
-          />
+          {compactMobileChatMode ? (
+            <section
+              aria-label="Live Match Scoreboard"
+              className="flex h-12 items-center justify-between gap-3 rounded-xl bg-[#0B1F17] px-3.5 text-xs text-white shadow-sm"
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E23744] animate-kb-live-dot" aria-hidden="true" />
+                <span className="truncate font-display font-bold">
+                  {effectiveContext?.scoreboard?.battingTeam ?? 'Live Match'}
+                </span>
+                {effectiveContext?.scoreboard && (
+                  <span className="shrink-0 font-mono font-bold tabular-nums text-[#74E0A8]">
+                    {effectiveContext.scoreboard.runs}/{effectiveContext.scoreboard.wickets} ({effectiveContext.scoreboard.overs})
+                  </span>
+                )}
+              </div>
+              {effectiveContext?.scoreboard &&
+                effectiveContext.scoreboard.runsNeeded !== null &&
+                effectiveContext.scoreboard.ballsRemaining !== null &&
+                effectiveContext.status !== 'completed' && (
+                  <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-[#FCD34D]">
+                    Need {effectiveContext.scoreboard.runsNeeded} off {effectiveContext.scoreboard.ballsRemaining}
+                  </span>
+                )}
+            </section>
+          ) : (
+            <ScoreboardHero
+              context={effectiveContext}
+              connectionState={connectionState}
+              simulatorRunning={simulatorRunning}
+              loopCount={loopCount}
+              tournamentSeason={tournament?.season ?? null}
+              recentBalls={displayBalls}
+              user={user}
+              alertsEnabled={alertsEnabled}
+              onEnableAlerts={handleEnableAlerts}
+              onAdminAction={handleAdminAction}
+              adminBusy={adminBusy}
+              paused={authModalOpen}
+            />
+          )}
         </div>
 
-        {/* Desktop 2-column broadcast layout + mobile single-tab flow */}
+        {/* Context-aware layout: Live shows optional right-rail chat on desktop; data & Ask AI tabs get full 12-col width */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
-          <div className="lg:col-span-8">
+          <div className={showDesktopLiveRail ? 'lg:col-span-8' : 'lg:col-span-12'}>
             {activeTab === 'feed' && (
               <FeedView
                 balls={displayBalls}
                 inningsSummaries={displaySummaries}
                 loading={loading}
+                rightHeaderSlot={
+                  !liveRailOpen ? (
+                    <button
+                      type="button"
+                      onClick={() => setLiveRailOpen(true)}
+                      aria-label="Show live chat rail"
+                      className="hidden lg:inline-flex items-center gap-1.5 rounded-full border border-black/14 bg-white px-3 py-1.5 text-[11px] font-bold text-[#0D5C3E] shadow-[0_1px_2px_rgba(16,24,32,0.05)] transition-colors hover:border-[#0D5C3E] hover:bg-[#EFF8F3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E]"
+                    >
+                      <ChatCircleText size={14} weight="fill" aria-hidden="true" />
+                      Show chat
+                      {unreadChatCount > 0 && (
+                        <span className="ml-0.5 rounded-full bg-[#E23744] px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                          {unreadChatCount}
+                        </span>
+                      )}
+                    </button>
+                  ) : null
+                }
               />
             )}
             {activeTab === 'scorecard' && (
@@ -1116,7 +1261,11 @@ export default function App() {
                 leaderboard={leaderboard}
                 onRequireAuth={openAuthModal}
                 onPredictionCreated={(pred) =>
-                  setPredictions((prev) => [...prev, pred])
+                  setPredictions((prev) =>
+                    prev.some((p) => p.id === pred.id || (p.innings === pred.innings && p.over === pred.over))
+                      ? prev
+                      : [...prev, pred]
+                  )
                 }
                 onToast={(msg, tone) => showToast(msg, tone)}
               />
@@ -1131,6 +1280,10 @@ export default function App() {
                 lastFailedQuestion={askLastFailed}
                 onSubmitQuestion={handleAskSubmit}
                 onClear={() => {
+                  askEpochRef.current += 1;
+                  askAbortRef.current?.abort();
+                  askLoadingRef.current = false;
+                  setAskLoading(false);
                   setAskItems([]);
                   setAskError(null);
                   setAskLastFailed(null);
@@ -1144,61 +1297,79 @@ export default function App() {
                 onDismissNotice={() => setAskTransitionNotice(null)}
               />
             )}
-            {activeTab === 'chat' && (
-              <>
-                <div className="lg:hidden">
-                  <ChatPanel
-                    matchId={MATCH_ID}
-                    messages={chatMessages}
-                    user={user}
-                    token={token}
-                    onRequireAuth={openAuthModal}
-                    onOptimisticMessage={(msg) =>
-                      setChatMessages((prev) => appendOptimisticMessage(prev, msg))
-                    }
-                    onMessageConfirmed={(tempId, serverMsg) =>
-                      setChatMessages((prev) => confirmOptimisticMessage(prev, tempId, serverMsg))
-                    }
-                    onMessageFailed={(tempId) =>
-                      setChatMessages((prev) => removeOptimisticMessage(prev, tempId))
-                    }
-                    draft={chatDraft}
-                    onDraftChange={setChatDraft}
-                    compact
-                  />
-                </div>
-                <div className="hidden lg:block">
-                  <FeedView
-                    balls={displayBalls}
-                    inningsSummaries={displaySummaries}
-                    loading={loading}
-                  />
-                </div>
-              </>
+            {activeTab === 'chat' && !isDesktop && (
+              <ChatPanel
+                matchId={MATCH_ID}
+                messages={chatMessages}
+                user={user}
+                token={token}
+                onRequireAuth={openAuthModal}
+                onOptimisticMessage={(msg) =>
+                  setChatMessages((prev) => appendOptimisticMessage(prev, msg))
+                }
+                onMessageConfirmed={(tempId, serverMsg) =>
+                  setChatMessages((prev) => confirmOptimisticMessage(prev, tempId, serverMsg))
+                }
+                onMessageFailed={(tempId) =>
+                  setChatMessages((prev) => removeOptimisticMessage(prev, tempId))
+                }
+                draft={chatDraft}
+                onDraftChange={setChatDraft}
+                compact
+              />
+            )}
+            {activeTab === 'chat' && isDesktop && (
+              <FeedView
+                balls={displayBalls}
+                inningsSummaries={displaySummaries}
+                loading={loading}
+                rightHeaderSlot={
+                  !liveRailOpen ? (
+                    <button
+                      type="button"
+                      onClick={() => setLiveRailOpen(true)}
+                      aria-label="Show live chat rail"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-black/14 bg-white px-3 py-1.5 text-[11px] font-bold text-[#0D5C3E] transition-colors hover:border-[#0D5C3E] hover:bg-[#EFF8F3]"
+                    >
+                      <ChatCircleText size={14} weight="fill" aria-hidden="true" />
+                      Show chat
+                      {unreadChatCount > 0 && (
+                        <span className="ml-0.5 rounded-full bg-[#E23744] px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                          {unreadChatCount}
+                        </span>
+                      )}
+                    </button>
+                  ) : null
+                }
+              />
             )}
           </div>
 
-          {/* Persistent Desktop Live Match Chat Rail */}
-          <aside className="hidden lg:sticky lg:top-[108px] lg:col-span-4 lg:block">
-            <ChatPanel
-              matchId={MATCH_ID}
-              messages={chatMessages}
-              user={user}
-              token={token}
-              onRequireAuth={openAuthModal}
-              onOptimisticMessage={(msg) =>
-                setChatMessages((prev) => appendOptimisticMessage(prev, msg))
-              }
-              onMessageConfirmed={(tempId, serverMsg) =>
-                setChatMessages((prev) => confirmOptimisticMessage(prev, tempId, serverMsg))
-              }
-              onMessageFailed={(tempId) =>
-                setChatMessages((prev) => removeOptimisticMessage(prev, tempId))
-              }
-              draft={chatDraft}
-              onDraftChange={setChatDraft}
-            />
-          </aside>
+          {/* Toggleable Desktop Match Chat Rail — shown ONLY on Live tab (never squeezes data tables or competes with Ask AI) */}
+          {showDesktopLiveRail && (
+            <aside className="hidden lg:sticky lg:top-[108px] lg:col-span-4 lg:block">
+              <ChatPanel
+                matchId={MATCH_ID}
+                messages={chatMessages}
+                user={user}
+                token={token}
+                onRequireAuth={openAuthModal}
+                onOptimisticMessage={(msg) =>
+                  setChatMessages((prev) => appendOptimisticMessage(prev, msg))
+                }
+                onMessageConfirmed={(tempId, serverMsg) =>
+                  setChatMessages((prev) => confirmOptimisticMessage(prev, tempId, serverMsg))
+                }
+                onMessageFailed={(tempId) =>
+                  setChatMessages((prev) => removeOptimisticMessage(prev, tempId))
+                }
+                draft={chatDraft}
+                onDraftChange={setChatDraft}
+                onClose={() => setLiveRailOpen(false)}
+                closeLabel="Hide chat"
+              />
+            </aside>
+          )}
         </div>
       </main>
 
@@ -1221,11 +1392,19 @@ export default function App() {
               }`}
             >
               <span
-                className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
+                className={`relative flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
                   active ? 'bg-[#EAF4EF]' : ''
                 }`}
               >
                 <Icon size={20} weight={active ? 'fill' : 'regular'} />
+                {tab.key === 'chat' && unreadChatCount > 0 && !active && (
+                  <span
+                    aria-label={`${unreadChatCount} unread chat messages`}
+                    className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#E23744] px-1 font-mono text-[9px] font-bold tabular-nums text-white"
+                  >
+                    {unreadChatCount > 9 ? '9+' : unreadChatCount}
+                  </span>
+                )}
               </span>
               <span className="whitespace-nowrap">{tab.label}</span>
             </button>
@@ -1298,6 +1477,76 @@ export default function App() {
                 Sign out
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Desktop Floating Match Chat Pill (stays mounted while drawer opens so Escape returns focus cleanly) */}
+      {!showDesktopLiveRail && (
+        <button
+          type="button"
+          aria-hidden={chatDrawerOpen || undefined}
+          tabIndex={chatDrawerOpen ? -1 : 0}
+          onClick={() => {
+            setUnreadChatCount(0);
+            setChatDrawerOpen(true);
+          }}
+          aria-label="Open live match chat"
+          className={`fixed bottom-6 right-6 z-30 hidden items-center gap-2 rounded-full bg-[#0B1F17] px-4 py-3 text-xs font-bold text-white shadow-[0_10px_28px_-8px_rgba(11,31,23,0.55)] ring-1 ring-white/15 transition-[background-color,transform,opacity] hover:bg-[#143729] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] focus-visible:ring-offset-2 lg:inline-flex ${
+            chatDrawerOpen ? 'pointer-events-none opacity-0' : 'opacity-100'
+          }`}
+        >
+          <span className="h-2 w-2 rounded-full bg-[#74E0A8] animate-kb-live-dot" aria-hidden="true" />
+          <ChatCircleText size={16} weight="fill" aria-hidden="true" />
+          <span>Match Chat</span>
+          {unreadChatCount > 0 && (
+            <span className="ml-0.5 rounded-full bg-[#E23744] px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-white">
+              {unreadChatCount > 99 ? '99+' : unreadChatCount}
+            </span>
+          )}
+        </button>
+      )}
+
+      {/* Desktop Slide-Over Match Chat Drawer */}
+      {chatDrawerOpen && isDesktop && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Match chat drawer"
+          className="animate-kb-backdrop fixed inset-0 z-50 flex justify-end bg-black/35 backdrop-blur-[1px]"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setChatDrawerOpen(false);
+          }}
+        >
+          <div
+            ref={chatDrawerRef}
+            className="flex h-full w-full max-w-[400px] flex-col border-l border-black/12 bg-white shadow-[-12px_0_36px_-12px_rgba(16,24,32,0.28)]"
+          >
+            <ChatPanel
+              matchId={MATCH_ID}
+              messages={chatMessages}
+              user={user}
+              token={token}
+              onRequireAuth={() => {
+                setChatDrawerOpen(false);
+                openAuthModal();
+              }}
+              onOptimisticMessage={(msg) =>
+                setChatMessages((prev) => appendOptimisticMessage(prev, msg))
+              }
+              onMessageConfirmed={(tempId, serverMsg) =>
+                setChatMessages((prev) => confirmOptimisticMessage(prev, tempId, serverMsg))
+              }
+              onMessageFailed={(tempId) =>
+                setChatMessages((prev) => removeOptimisticMessage(prev, tempId))
+              }
+              draft={chatDraft}
+              onDraftChange={setChatDraft}
+              drawer
+              matchSummary={drawerMatchSummary}
+              onClose={() => setChatDrawerOpen(false)}
+              closeLabel="Close chat drawer"
+            />
           </div>
         </div>
       )}

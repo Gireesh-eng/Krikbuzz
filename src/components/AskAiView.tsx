@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Broadcast,
@@ -208,7 +208,7 @@ function StructuredSectionView({ section }: { section: AskStructuredSection }) {
           <button
             type="button"
             onClick={() => setExpanded((prev) => !prev)}
-            className="w-full border-t border-black/8 bg-[#FAFAFC] px-3 py-2 text-center text-[11px] font-bold text-[#0D5C3E] transition-colors hover:bg-[#EFF8F3]"
+            className="w-full border-t border-black/8 bg-[#FAFAFC] px-3 py-2 text-center text-[11px] font-bold text-[#0D5C3E] transition-colors hover:bg-[#EFF8F3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0D5C3E]"
           >
             {expanded ? 'Show fewer' : `Show all ${section.items.length} items`}
           </button>
@@ -316,6 +316,18 @@ export function AskAiView({
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
+  // Clean up SpeechRecognition on unmount so recording never keeps running off-tab
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // Ignore stop errors
+      }
+      recognitionRef.current = null;
+    };
+  }, []);
+
   const hasQaItems = items.some((item) => item.kind === 'qa');
   const latestQaId = items.find((item) => item.kind === 'qa')?.id ?? null;
   const visibleError = voiceError || error;
@@ -358,8 +370,13 @@ export function AskAiView({
       setListening(false);
     };
     recognitionRef.current = recognition;
-    setListening(true);
-    recognition.start();
+    try {
+      setListening(true);
+      recognition.start();
+    } catch {
+      setListening(false);
+      setVoiceError('Could not start voice input. Try typing your question.');
+    }
   }
 
   function handleInputKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -424,6 +441,7 @@ export function AskAiView({
           <input
             id="ask-match-input"
             type="text"
+            maxLength={300}
             value={draft}
             onChange={(e) => {
               if (voiceError) setVoiceError(null);
@@ -453,7 +471,7 @@ export function AskAiView({
           </button>
           <button
             type="submit"
-            disabled={loading || !draft.trim()}
+            disabled={loading || draft.trim().length < 2}
             aria-label="Send question"
             className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0D5C3E] text-white transition-[background-color,transform] hover:bg-[#14734D] active:scale-95 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1A1D21]"
           >
@@ -543,8 +561,8 @@ export function AskAiView({
         )}
       </div>
 
-      {/* Answer Stream */}
-      <div className="divide-y divide-black/10" aria-live="polite" aria-busy={loading}>
+      {/* Answer Stream (live region scoped inside rather than wrapping stale history) */}
+      <div className="divide-y divide-black/10" aria-busy={loading}>
         {loading && (
           <div role="status" className="px-4 py-4 sm:px-5 sm:py-5">
             <div className="flex items-center gap-2 text-xs font-semibold text-[#5E636E]">
@@ -589,10 +607,15 @@ export function AskAiView({
             return (
               <article key={item.id} className="animate-kb-view px-4 py-4 sm:px-5 sm:py-5">
                 <div className="flex items-start justify-between gap-3">
-                  <h3 className="font-display text-[15px] font-bold tracking-[-0.015em] text-[#1C1C1C]">
-                    {item.question}
-                  </h3>
-                  <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#5F6672]">
+                  <div className="inline-flex min-w-0 items-center gap-2 rounded-xl bg-[#F4F4F6] px-3 py-1.5">
+                    <span className="shrink-0 font-mono text-[10px] font-bold uppercase tracking-[0.04em] text-[#5F6672]">
+                      You
+                    </span>
+                    <h3 className="min-w-0 break-words font-display text-[14px] font-bold tracking-[-0.01em] text-[#1C1C1C]">
+                      {item.question}
+                    </h3>
+                  </div>
+                  <span className="shrink-0 pt-1 font-mono text-[10px] tabular-nums text-[#5F6672]">
                     {item.createdAt}
                   </span>
                 </div>
@@ -657,7 +680,7 @@ export function AskAiView({
                     {scopeBadgeLabel(item.scope, item.snapshot, item.matchTitle)}
                   </span>
                   {item.source && (
-                    <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.04em] text-[#6B7280]">
+                    <span className="rounded-md bg-[#F4F4F6] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.04em] text-[#5F6672]">
                       {item.source === 'instant' ? 'Instant' : 'AI'}
                     </span>
                   )}

@@ -11,7 +11,6 @@ import {
   type AskStructuredContent,
 } from '../src/shared/tournament-qa';
 import type { BallRecord, MatchContext } from '../src/shared/types';
-import { LLM_VIEWER_IDLE_WINDOW_MS } from './config';
 
 // Shared Gemini client initialized strictly server-side per SDK guidelines
 const geminiApiKey = process.env.GEMINI_API_KEY?.trim() || '';
@@ -40,15 +39,12 @@ const PROFANITY_PATTERNS: RegExp[] = [
   /\b(shut up|loser|trash human|hate all)\b/i,
 ];
 
-let lastApiActivityAt = Date.now();
-let activeViewerCountGetter: () => number = () => 0;
-
-export function registerViewerCountGetter(fn: () => number): void {
-  activeViewerCountGetter = fn;
+export function registerViewerCountGetter(_fn: () => number): void {
+  // Retained for backward compatibility with server wiring
 }
 
 export function touchApiActivity(): void {
-  lastApiActivityAt = Date.now();
+  // Retained for backward compatibility with server wiring
 }
 
 export function isLlmActiveForCommentary(): boolean {
@@ -90,6 +86,10 @@ async function callGeminiText(params: {
       modelCooldownUntil.set(params.model, Date.now() + QUOTA_COOLDOWN_MS);
       modelConsecutiveTimeouts.set(params.model, 0);
       console.warn(`[ai] Rate limit hit on ${params.model} — pausing for 5m.`);
+    } else if (status === 404 || /not found|model.*does not exist/i.test(msg)) {
+      modelCooldownUntil.set(params.model, Date.now() + QUOTA_COOLDOWN_MS);
+      modelConsecutiveTimeouts.set(params.model, 0);
+      console.warn(`[ai] Model ${params.model} unavailable (404) — pausing for 5m.`);
     } else if (msg === 'LLM timeout') {
       const nextCount = (modelConsecutiveTimeouts.get(params.model) ?? 0) + 1;
       if (nextCount >= 2) {
@@ -178,12 +178,11 @@ export async function answerMatchQuestion(
     liveBalls,
   });
 
-  // Fast-path: return instant, 100% grounded deterministic answers immediately (no LLM round-trip)
-  // Covers strict ambiguous chips, past champions, points table, caps, team titles, squads, live match stats, and out-of-scope refusals.
+  // Fast-path: return instant, 100% grounded answers immediately for strict ambiguous chips
+  // and confident deterministic matches; let Gemini handle open-ended/fallback questions when available.
   if (
     isStrictAmbiguousQuestion(question) ||
-    deterministic.scope === 'clarify' ||
-    !isGenericDeterministicAnswer(deterministic)
+    (deterministic.scope !== 'clarify' && !isGenericDeterministicAnswer(deterministic))
   ) {
     return { ...deterministic, source: 'instant' };
   }
@@ -284,7 +283,11 @@ export async function answerMatchQuestion(
   if (!output) return { ...deterministic, source: 'instant' };
   const parsed = parseAiAskJson(output);
   if (parsed) return parsed;
-  const cleanPlain = output.replace(/^[`"']+|[`"']+$/g, '').trim();
+  const cleanPlain = output
+    .replace(/^[`"']+|[`"']+$/g, '')
+    .replace(/[#·—–]/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
   if (cleanPlain && !cleanPlain.startsWith('{')) {
     return { answer: cleanPlain, grounded: true, scope: deterministic.scope, source: 'ai' };
   }

@@ -95,15 +95,15 @@ test.describe('Stats Top 5 Leaders and Tournament Centre', () => {
     const tables = page.locator('table');
     expect(await tables.count()).toBeGreaterThanOrEqual(2);
 
-    // Toggle fixture filter buttons if present
-    const filterGroup = page.getByRole('tablist', { name: /Filter fixtures/i });
-    if ((await filterGroup.count()) > 0) {
-      const tabs = filterGroup.getByRole('tab');
-      const count = await tabs.count();
-      for (let i = 0; i < count; i++) {
-        await tabs.nth(i).click();
-        await expect(tabs.nth(i)).toHaveAttribute('aria-selected', 'true');
-      }
+    // Toggle fixture filter buttons (role="group" with aria-pressed buttons)
+    const filterGroup = page.getByRole('group', { name: /Filter fixtures/i });
+    await expect(filterGroup).toBeVisible();
+    const btns = filterGroup.getByRole('button');
+    const count = await btns.count();
+    expect(count).toBeGreaterThanOrEqual(3);
+    for (let i = 0; i < count; i++) {
+      await btns.nth(i).click();
+      await expect(btns.nth(i)).toHaveAttribute('aria-pressed', 'true');
     }
 
     await assertNoHorizontalOverflow(page, 'tournament');

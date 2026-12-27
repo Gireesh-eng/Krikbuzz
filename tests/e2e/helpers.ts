@@ -90,8 +90,7 @@ export async function goToPrimaryView(
       return;
     }
     if (view === 'squads') {
-      await primaryNav.getByRole('button', { name: 'Scorecard' }).click();
-      await page.getByRole('tab', { name: 'Playing 11' }).click();
+      await primaryNav.getByRole('button', { name: 'Playing 11' }).click();
       return;
     }
     if (view === 'stats') {

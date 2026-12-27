@@ -159,7 +159,8 @@ export const api = {
 
   askMatch(
     matchId: string,
-    question: string
+    question: string,
+    signal?: AbortSignal
   ): Promise<{
     answer: string;
     grounded: boolean;
@@ -167,10 +168,13 @@ export const api = {
     clarifyingOptions?: string[];
     structured?: AskStructuredContent;
     source?: 'instant' | 'ai';
+    matchTitle?: string;
+    snapshot?: string;
   }> {
     return request(`/api/matches/${encodeURIComponent(matchId)}/ask`, {
       method: 'POST',
       body: JSON.stringify({ question }),
+      signal,
     });
   },
 

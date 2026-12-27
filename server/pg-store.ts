@@ -1,5 +1,4 @@
 import dns from 'node:dns';
-import bcrypt from 'bcryptjs';
 import { Pool, type PoolConfig } from 'pg';
 import {
   buildMatchContext,
