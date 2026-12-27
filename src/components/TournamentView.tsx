@@ -34,13 +34,13 @@ function GroupTable({
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="bg-[#F8F8FA] text-[10px] font-bold uppercase tracking-wider text-[#696969]">
-              <th className="px-4 py-2 sm:px-5">Team</th>
+              <th className="px-3.5 py-2 sm:px-5">Team</th>
               <th className="px-2 py-2 text-right">P</th>
               <th className="px-2 py-2 text-right">W</th>
               <th className="px-2 py-2 text-right">L</th>
               <th className="px-2 py-2 text-right">NRR</th>
-              <th className="px-2 py-2 text-right">Pts</th>
-              <th className="px-4 py-2 text-right sm:px-5">Form</th>
+              <th className="py-2 pl-2 pr-4 text-right sm:pr-2">Pts</th>
+              <th className="hidden px-4 py-2 text-right sm:table-cell sm:px-5">Form</th>
             </tr>
           </thead>
           <tbody>
@@ -55,7 +55,7 @@ function GroupTable({
                       : 'border-b border-black/10'
                   } ${row.qualified ? 'bg-[#EFF8F3]/60' : 'hover:bg-[#FAFAFC]'}`}
                 >
-                  <td className="px-4 py-2.5 sm:px-5">
+                  <td className="px-3.5 py-2.5 sm:px-5">
                     <div className="flex items-center gap-2">
                       <span className="w-4 shrink-0 font-mono text-[11px] font-bold tabular-nums text-[#696969]">
                         {index + 1}
@@ -99,10 +99,10 @@ function GroupTable({
                   <td className="px-2 py-2.5 text-right font-mono text-xs tabular-nums text-[#3F434A]">
                     {row.nrr >= 0 ? `+${row.nrr.toFixed(2)}` : row.nrr.toFixed(2)}
                   </td>
-                  <td className="px-2 py-2.5 text-right font-mono text-[13px] font-extrabold tabular-nums text-[#1C1C1C]">
+                  <td className="py-2.5 pl-2 pr-4 text-right font-mono text-[13px] font-extrabold tabular-nums text-[#1C1C1C] sm:pr-2">
                     {row.points}
                   </td>
-                  <td className="px-4 py-2.5 text-right sm:px-5">
+                  <td className="hidden px-4 py-2.5 text-right sm:table-cell sm:px-5">
                     {row.form.length === 0 ? (
                       <span className="font-mono text-[11px] text-[#5F6672]">-</span>
                     ) : (
