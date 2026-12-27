@@ -467,7 +467,131 @@ export function answerQuestionDeterministically(params: {
   const requestedSeason = extractRequestedSeason(q, compact?.currentSeason ?? null);
   const mentionedTeams = extractMentionedTeams(q);
 
-  // 0. Refuse external real-world cricket & unrelated topics honestly
+  const sb = context.scoreboard;
+  const stageShort = context.title.includes(':') ? context.title.split(':')[0].trim() : context.title;
+  const liveSnapshotLine =
+    context.status === 'completed' && context.resultText
+      ? context.resultText
+      : sb.target !== null && sb.runsNeeded !== null && sb.ballsRemaining !== null
+      ? `${sb.battingTeam} need ${sb.runsNeeded} runs off ${sb.ballsRemaining} balls to chase ${sb.target}.`
+      : `${sb.battingTeam} are ${sb.runs}/${sb.wickets} after ${sb.overs} overs (CRR ${sb.runRate.toFixed(2)}).`;
+
+  const liveQuickChips = [
+    'Who is batting now?',
+    'Top scorer in this match',
+    'Last over summary',
+    ...(compact ? ['Points table'] : ['Fall of wickets']),
+  ];
+
+  // 0a. Lively, interactive conversational handlers (greetings, thanks, help, live pulse)
+  if (/^(h+i+|hey+|hello+|yo+|hola+|namaste|sup|wassup|what'?s\s+up|good\s+(morning|afternoon|evening))[!.,\s]*$/i.test(q)) {
+    return {
+      answer: `Hey! Welcome to Krikbuzz Live. ${stageShort} (${context.teamA} vs ${context.teamB}) is ${context.status === 'completed' ? 'finished' : 'live'}: ${liveSnapshotLine} What would you like to check?`,
+      grounded: true,
+      scope: 'match',
+      source: 'instant',
+      clarifyingOptions: liveQuickChips,
+      structured: {
+        headline: `Hey! ${context.teamA} vs ${context.teamB} is ${context.status === 'completed' ? 'final' : 'live'}`,
+        subtitle: liveSnapshotLine,
+        stats: [
+          { label: sb.battingTeam, value: `${sb.runs}/${sb.wickets} (${sb.overs})`, accent: 'green' },
+          ...(sb.runsNeeded !== null && sb.ballsRemaining !== null && context.status !== 'completed'
+            ? [{ label: 'Equation', value: `${sb.runsNeeded} off ${sb.ballsRemaining}`, accent: 'amber' as const }]
+            : [{ label: 'Run Rate', value: sb.runRate.toFixed(2), accent: 'blue' as const }]),
+          ...(context.currentStriker
+            ? [{ label: 'On Strike', value: `${context.currentStriker.name} ${context.currentStriker.runs}(${context.currentStriker.ballsFaced})`, accent: 'neutral' as const }]
+            : []),
+        ],
+      },
+    };
+  }
+
+  if (/^(thanks?|thank\s+you|thx|ty|cheers|awesome|nice|cool|great|good\s+job|lit|super|love\s+it|amazing)[!.,\s]*$/i.test(q)) {
+    return {
+      answer: `Glad to help! Enjoy the action in ${context.teamA} vs ${context.teamB} (${sb.battingTeam} ${sb.runs}/${sb.wickets} after ${sb.overs} ov). Tap anything below to keep exploring.`,
+      grounded: true,
+      scope: 'match',
+      source: 'instant',
+      clarifyingOptions: [
+        'Last over summary',
+        'Best bowler in this match',
+        ...(compact ? [`Season ${compact.currentSeason} Orange Cap`, 'List all past champions'] : ['Fall of wickets']),
+      ],
+    };
+  }
+
+  if (/^(bye+|goodbye|see\s+ya|cya|later|good\s+night|gn)[!.,\s]*$/i.test(q)) {
+    return {
+      answer: `See you back for the next big over! ${context.teamA} vs ${context.teamB} stands at ${sb.battingTeam} ${sb.runs}/${sb.wickets} (${sb.overs} ov).`,
+      grounded: true,
+      scope: 'match',
+      source: 'instant',
+    };
+  }
+
+  if (/^(help|what\s+can\s+you\s+do|how\s+to\s+use|commands|what\s+can\s+i\s+ask|who\s+are\s+you|intro|features)[?!.,\s]*$/i.test(q)) {
+    return {
+      answer: `I'm your live cricket stats companion for Krikbuzz Live. Ask me anything about ${context.teamA} vs ${context.teamB}${compact ? `, Season ${compact.currentSeason} leaders, points table, squads, or past champions` : ''}.`,
+      grounded: true,
+      scope: compact ? 'tournament' : 'match',
+      source: 'instant',
+      clarifyingOptions: [
+        'Match status',
+        'Top scorer in this match',
+        ...(compact ? ['Points table', 'List all past champions'] : ['Best bowler in this match']),
+      ],
+      structured: {
+        headline: 'What you can ask me',
+        subtitle: 'Instant, grounded stats with zero guessing',
+        sections: [
+          {
+            type: 'bullets',
+            items: [
+              'Live match: score, CRR/RRR, chase equation, crease, fall of wickets, last over',
+              ...(compact
+                ? [
+                    `Season ${compact.currentSeason}: Orange Cap, Purple Cap, points table, team squads`,
+                    `History: past champions, team titles, records, semi-finals, and final scores`,
+                  ]
+                : []),
+            ],
+          },
+        ],
+      },
+    };
+  }
+
+  if (/^(status|match\s+status|update|live\s+update|summary|recap|situation|what'?s\s+happening|whats\s+happening|wow|omg|crazy|close\s+match|thriller)[?!.,\s]*$/i.test(q)) {
+    const recentStrip = context.recentBalls.slice(-6).map((b) =>
+      b.isWicket ? 'W' : b.extraType === 'wide' ? `${b.totalRuns}wd` : b.extraType === 'no-ball' ? `${b.totalRuns}nb` : String(b.totalRuns)
+    );
+    return {
+      answer: `${stageShort} update: ${liveSnapshotLine}${recentStrip.length > 0 ? ` Recent balls: ${recentStrip.join(' ')}.` : ''}`,
+      grounded: true,
+      scope: 'match',
+      source: 'instant',
+      clarifyingOptions: liveQuickChips,
+      structured: {
+        headline: `${stageShort}: ${sb.battingTeam} ${sb.runs}/${sb.wickets} (${sb.overs})`,
+        subtitle: liveSnapshotLine,
+        stats: [
+          { label: 'CRR', value: sb.runRate.toFixed(2), accent: 'green' },
+          ...(sb.runsNeeded !== null && sb.ballsRemaining !== null && context.status !== 'completed'
+            ? [{ label: 'Need', value: `${sb.runsNeeded} off ${sb.ballsRemaining}`, accent: 'amber' as const }]
+            : []),
+          ...(sb.requiredRunRate !== null && context.status !== 'completed'
+            ? [{ label: 'RRR', value: sb.requiredRunRate.toFixed(2), accent: 'red' as const }]
+            : []),
+          ...(recentStrip.length > 0
+            ? [{ label: 'Last 6 Balls', value: recentStrip.join(' '), accent: 'blue' as const }]
+            : []),
+        ],
+      },
+    };
+  }
+
+  // 0b. Refuse external real-world cricket & unrelated topics honestly
   if (isExternalOutOfScope(q)) {
     return {
       answer: compact

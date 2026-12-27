@@ -470,6 +470,26 @@ test('fuzzy team matching handles typos and missing spaces including "which seas
     tournament: t,
   });
   assert.equal(isGenericDeterministicAnswer(genericRes), true);
+
+  // Lively conversational greetings & help respond warmly with live context and interactive chips
+  const hiRes = answerQuestionDeterministically({
+    question: 'hi',
+    context: ctx,
+    tournament: t,
+  });
+  assert.equal(hiRes.source, 'instant');
+  assert.equal(isGenericDeterministicAnswer(hiRes), false);
+  assert.match(hiRes.answer, /Hey!.*Krikbuzz Live/i);
+  assert.ok(hiRes.structured?.headline);
+  assert.ok((hiRes.clarifyingOptions?.length ?? 0) >= 3);
+
+  const helpRes = answerQuestionDeterministically({
+    question: 'what can you do?',
+    context: ctx,
+    tournament: t,
+  });
+  assert.equal(helpRes.source, 'instant');
+  assert.ok(helpRes.structured?.sections?.[0]?.type === 'bullets');
 });
 
 
