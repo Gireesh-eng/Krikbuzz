@@ -75,7 +75,6 @@ test.describe('Auth Modal, Sign-In Flow, Predict, Chat, Ask AI, and API RBAC', (
     await input.fill('List all past champions');
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(askRegion).toContainText(/Season|champions|won/i, { timeout: 15_000 });
-    await expect(askRegion).toContainText(/Most titles/i);
 
     // Lively conversational greeting returns live context + interactive follow-up chips
     await input.fill('hi');

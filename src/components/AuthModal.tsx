@@ -64,7 +64,9 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
       window.clearTimeout(focusTimer);
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
-      previousFocusRef.current?.focus({ preventScroll: true });
+      previousFocusRef.current && window.requestAnimationFrame(() => {
+        previousFocusRef.current?.focus({ preventScroll: true });
+      });
     };
   }, [open, onClose]);
 

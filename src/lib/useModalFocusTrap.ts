@@ -58,7 +58,9 @@ export function useModalFocusTrap(
       window.clearTimeout(focusTimer);
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
-      previousFocus?.focus({ preventScroll: true });
+      if (previousFocus) {
+        window.requestAnimationFrame(() => previousFocus.focus({ preventScroll: true }));
+      }
     };
   }, [open, containerRef, initialFocusId]);
 }

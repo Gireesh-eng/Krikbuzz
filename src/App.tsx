@@ -166,16 +166,27 @@ export default function App() {
     snapshot: null,
   });
 
-  // Track lg breakpoint cleanly so only ONE ChatPanel instance is ever mounted (zero duplicate #chat-input)
+  // Track lg (1024px) for single ChatPanel mounting & md (768px) to match Tailwind md:hidden account sheet
   const [isDesktop, setIsDesktop] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
+  const [isMdUp, setIsMdUp] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
   useEffect(() => {
-    const mq = window.matchMedia('(min-width: 1024px)');
-    const handleChange = () => setIsDesktop(mq.matches);
+    const mqLg = window.matchMedia('(min-width: 1024px)');
+    const mqMd = window.matchMedia('(min-width: 768px)');
+    const handleChange = () => {
+      setIsDesktop(mqLg.matches);
+      setIsMdUp(mqMd.matches);
+    };
     handleChange();
-    mq.addEventListener('change', handleChange);
-    return () => mq.removeEventListener('change', handleChange);
+    mqLg.addEventListener('change', handleChange);
+    mqMd.addEventListener('change', handleChange);
+    return () => {
+      mqLg.removeEventListener('change', handleChange);
+      mqMd.removeEventListener('change', handleChange);
+    };
   }, []);
 
   useEffect(() => {
@@ -205,7 +216,7 @@ export default function App() {
   const closeMobileAccountMenu = useCallback(() => setAccountMenuOpen(false), []);
   useModalFocusTrap(chatDrawerOpen && isDesktop, chatDrawerRef, closeChatDrawer);
   useModalFocusTrap(
-    Boolean(user && accountMenuOpen && !isDesktop),
+    Boolean(user && accountMenuOpen && !isMdUp),
     mobileSheetRef,
     closeMobileAccountMenu
   );
@@ -245,9 +256,9 @@ export default function App() {
       el.inert =
         authModalOpen ||
         (chatDrawerOpen && isDesktop) ||
-        Boolean(user && accountMenuOpen && !isDesktop);
+        Boolean(user && accountMenuOpen && !isMdUp);
     }
-  }, [authModalOpen, chatDrawerOpen, isDesktop, user, accountMenuOpen]);
+  }, [authModalOpen, chatDrawerOpen, isDesktop, isMdUp, user, accountMenuOpen]);
 
   useEffect(() => {
     accountMenuOpenRef.current = accountMenuOpen;
