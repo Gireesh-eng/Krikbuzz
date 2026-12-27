@@ -310,7 +310,8 @@ export function TournamentView({ tournament, liveTeams = [] }: TournamentViewPro
                     <span>{sf1.teamA ?? sf1.placeholderA}</span>
                     {sf1.result && (
                       <span className="font-mono text-[11px] font-semibold tabular-nums">
-                        {sf1.result.teamARuns}/{sf1.result.teamAWickets}
+                        {sf1.result.teamARuns}/{sf1.result.teamAWickets}{' '}
+                        <span className="font-normal text-[#5F6672]">({formatOvers(sf1.result.teamALegalBalls)})</span>
                       </span>
                     )}
                   </div>
@@ -324,7 +325,8 @@ export function TournamentView({ tournament, liveTeams = [] }: TournamentViewPro
                     <span>{sf1.teamB ?? sf1.placeholderB}</span>
                     {sf1.result && (
                       <span className="font-mono text-[11px] font-semibold tabular-nums">
-                        {sf1.result.teamBRuns}/{sf1.result.teamBWickets}
+                        {sf1.result.teamBRuns}/{sf1.result.teamBWickets}{' '}
+                        <span className="font-normal text-[#5F6672]">({formatOvers(sf1.result.teamBLegalBalls)})</span>
                       </span>
                     )}
                   </div>
@@ -374,7 +376,8 @@ export function TournamentView({ tournament, liveTeams = [] }: TournamentViewPro
                     <span>{sf2.teamA ?? sf2.placeholderA}</span>
                     {sf2.result && (
                       <span className="font-mono text-[11px] font-semibold tabular-nums">
-                        {sf2.result.teamARuns}/{sf2.result.teamAWickets}
+                        {sf2.result.teamARuns}/{sf2.result.teamAWickets}{' '}
+                        <span className="font-normal text-[#5F6672]">({formatOvers(sf2.result.teamALegalBalls)})</span>
                       </span>
                     )}
                   </div>
@@ -388,7 +391,8 @@ export function TournamentView({ tournament, liveTeams = [] }: TournamentViewPro
                     <span>{sf2.teamB ?? sf2.placeholderB}</span>
                     {sf2.result && (
                       <span className="font-mono text-[11px] font-semibold tabular-nums">
-                        {sf2.result.teamBRuns}/{sf2.result.teamBWickets}
+                        {sf2.result.teamBRuns}/{sf2.result.teamBWickets}{' '}
+                        <span className="font-normal text-[#5F6672]">({formatOvers(sf2.result.teamBLegalBalls)})</span>
                       </span>
                     )}
                   </div>
@@ -443,20 +447,34 @@ export function TournamentView({ tournament, liveTeams = [] }: TournamentViewPro
                   </span>
                 )}
               </div>
-              <div className="mt-2 space-y-1 text-xs font-extrabold text-[#1C1C1C]">
-                <div className="flex items-center justify-between gap-2">
+              <div className="mt-2 space-y-1 text-xs">
+                <div
+                  className={`flex items-center justify-between gap-2 ${
+                    finalFix.result && finalFix.result.winner !== finalFix.teamA
+                      ? 'font-medium text-[#5F6672]'
+                      : 'font-extrabold text-[#1C1C1C]'
+                  }`}
+                >
                   <span>{finalFix.teamA ?? finalFix.placeholderA}</span>
                   {finalFix.result && (
-                    <span className="font-mono text-[11px] font-semibold text-[#5E636E]">
-                      {finalFix.result.teamARuns}/{finalFix.result.teamAWickets}
+                    <span className="font-mono text-[11px] font-semibold tabular-nums">
+                      {finalFix.result.teamARuns}/{finalFix.result.teamAWickets}{' '}
+                      <span className="font-normal text-[#5F6672]">({formatOvers(finalFix.result.teamALegalBalls)})</span>
                     </span>
                   )}
                 </div>
-                <div className="flex items-center justify-between gap-2">
+                <div
+                  className={`flex items-center justify-between gap-2 ${
+                    finalFix.result && finalFix.result.winner !== finalFix.teamB
+                      ? 'font-medium text-[#5F6672]'
+                      : 'font-extrabold text-[#1C1C1C]'
+                  }`}
+                >
                   <span>{finalFix.teamB ?? finalFix.placeholderB}</span>
                   {finalFix.result && (
-                    <span className="font-mono text-[11px] font-semibold text-[#5E636E]">
-                      {finalFix.result.teamBRuns}/{finalFix.result.teamBWickets}
+                    <span className="font-mono text-[11px] font-semibold tabular-nums">
+                      {finalFix.result.teamBRuns}/{finalFix.result.teamBWickets}{' '}
+                      <span className="font-normal text-[#5F6672]">({formatOvers(finalFix.result.teamBLegalBalls)})</span>
                     </span>
                   )}
                 </div>

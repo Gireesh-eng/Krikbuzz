@@ -518,7 +518,7 @@ export function answerQuestionDeterministically(params: {
           : `Hey! ${context.teamA} vs ${context.teamB} is ${context.status === 'completed' ? 'final' : 'live'}`,
         subtitle: liveSnapshotLine,
         body: asksHowAreYou
-          ? "Loving the action! Thanks for asking. Here is where the match stands right now."
+          ? "Loving the action! Thanks for asking."
           : 'Welcome to Krikbuzz Live. Tap any quick question below or ask me anything about the match.',
         stats: [
           { label: sb.battingTeam, value: `${sb.runs}/${sb.wickets} (${sb.overs})`, accent: 'green' },

@@ -501,18 +501,24 @@ export function ScoreboardHero({
                   const isLatest = idx === arr.length - 1;
                   const prev = idx > 0 ? arr[idx - 1] : null;
                   const isNewOver = prev !== null && prev.over !== ball.over;
+                  const hideOnNarrow = ball.over < Math.max(1, latestOver - 1);
+                  const prevHiddenOnNarrow = prev !== null && prev.over < Math.max(1, latestOver - 1);
                   return (
                     <React.Fragment key={ball.seq}>
                       {isNewOver && (
                         <span
                           aria-hidden="true"
-                          className="mx-0.5 h-5 w-px shrink-0 rounded-full bg-white/25"
+                          className={`mx-0.5 h-5 w-px shrink-0 rounded-full bg-white/25 ${
+                            hideOnNarrow || prevHiddenOnNarrow ? 'hidden sm:inline-block' : ''
+                          }`}
                         />
                       )}
                       <span
                         aria-label={describeBallOutcome(ball)}
                         title={`Over ${formatBallOverLabel(ball)}: ${ball.commentary}`}
-                        className={`inline-flex h-7 min-w-[28px] shrink-0 items-center justify-center rounded-lg px-1.5 font-mono text-[11px] font-bold tabular-nums ${ballStampClass(ball)} ${
+                        className={`h-7 min-w-[28px] shrink-0 items-center justify-center rounded-lg px-1.5 font-mono text-[11px] font-bold tabular-nums ${ballStampClass(ball)} ${
+                          hideOnNarrow ? 'hidden sm:inline-flex' : 'inline-flex'
+                        } ${
                           isLatest && !paused ? 'animate-kb-ball ring-[1.5px] ring-white/80' : isLatest ? 'ring-[1.5px] ring-white/80' : ''
                         }`}
                       >
