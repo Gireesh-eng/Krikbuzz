@@ -448,7 +448,7 @@ export function AskAiView({
               onDraftChange(e.target.value);
             }}
             onKeyDown={handleInputKeyDown}
-            placeholder="Ask about this match or past seasons..."
+            placeholder="Ask this match or history..."
             className="min-w-0 flex-1 bg-transparent px-2.5 py-2 text-sm text-[#1A1D21] placeholder:text-[#5F6672] focus:outline-none"
           />
           <button
@@ -642,7 +642,7 @@ export function AskAiView({
                             <div className="truncate text-[10px] font-bold uppercase tracking-[0.04em] opacity-80">
                               {stat.label}
                             </div>
-                            <div className="mt-0.5 truncate font-mono text-sm font-extrabold tabular-nums">
+                            <div className="mt-0.5 truncate text-sm font-extrabold tabular-nums">
                               {stat.value}
                             </div>
                           </div>

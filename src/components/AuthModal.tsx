@@ -9,7 +9,7 @@ interface AuthModalProps {
   onAuthenticated: (token: string, user: PublicUser) => void;
 }
 
-const STADIUM_IMAGE = '/src/assets/images/cricket_stadium_night_1797829987798.jpg';
+import stadiumNightImg from '../assets/images/cricket_stadium_night_1797829987798.jpg';
 
 export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
   const [mode, setMode] = useState<'login' | 'signup'>('login');
@@ -95,7 +95,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
 
   return (
     <div
-      className="animate-kb-backdrop fixed inset-0 z-[60] flex items-end justify-center bg-black/65 md:items-center md:p-4"
+      className="animate-kb-backdrop fixed inset-0 z-[60] flex items-end justify-center bg-black/65 backdrop-blur-[2px] md:items-center md:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
@@ -111,10 +111,9 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
         {/* Left brand panel (desktop) */}
         <div className="relative hidden flex-col justify-between overflow-hidden bg-[#0B1F17] p-8 md:col-span-5 md:flex">
           <img
-            src={STADIUM_IMAGE}
+            src={stadiumNightImg}
             alt=""
             aria-hidden="true"
-            referrerPolicy="no-referrer"
             className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35"
           />
           <div

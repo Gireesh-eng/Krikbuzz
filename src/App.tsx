@@ -947,7 +947,7 @@ export default function App() {
     : null;
 
   const showDesktopLiveRail = isDesktop && (activeTab === 'feed' || activeTab === 'chat') && liveRailOpen;
-  const compactMobileChatMode = !isDesktop && activeTab === 'chat';
+  const compactMobileChatMode = !isDesktop && (activeTab === 'chat' || activeTab === 'ask');
   const drawerMatchSummary = effectiveContext?.scoreboard
     ? `${effectiveContext.scoreboard.battingTeam} ${effectiveContext.scoreboard.runs}/${effectiveContext.scoreboard.wickets} (${effectiveContext.scoreboard.overs})${
         effectiveContext.scoreboard.runsNeeded !== null && effectiveContext.scoreboard.ballsRemaining !== null
@@ -957,7 +957,7 @@ export default function App() {
     : null;
 
   return (
-    <div className="min-h-screen bg-[#F4F4F6] text-[#1C1C1C] pb-24 lg:pb-24">
+    <div className="min-h-screen bg-[#F4F4F6] text-[#1C1C1C] pb-24 lg:pb-12">
       <a
         href="#top"
         className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-lg focus:bg-[#0D5C3E] focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-white focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
@@ -1033,7 +1033,28 @@ export default function App() {
             })}
           </nav>
 
-          <div className="flex shrink-0 items-center">
+          <div className="flex shrink-0 items-center gap-2.5">
+            {!showDesktopLiveRail && (
+              <button
+                type="button"
+                aria-expanded={chatDrawerOpen}
+                aria-label="Open live match chat"
+                onClick={() => {
+                  setUnreadChatCount(0);
+                  setChatDrawerOpen(true);
+                }}
+                className="hidden h-9 items-center gap-1.5 rounded-full border border-black/14 bg-[#F4F4F6] px-3 text-xs font-bold text-[#0B1F17] transition-[background-color,border-color,transform] hover:border-[#0D5C3E] hover:bg-[#EFF8F3] hover:text-[#0D5C3E] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] lg:inline-flex"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-[#0D5C3E] animate-kb-live-dot" aria-hidden="true" />
+                <ChatCircleText size={15} weight="fill" aria-hidden="true" />
+                <span>Chat</span>
+                {unreadChatCount > 0 && (
+                  <span className="ml-0.5 rounded-full bg-[#E23744] px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white">
+                    {unreadChatCount > 99 ? '99+' : unreadChatCount}
+                  </span>
+                )}
+              </button>
+            )}
             {user ? (
               <div className="relative" ref={accountMenuRef}>
                 {/* Sleek avatar-only trigger */}
@@ -1490,32 +1511,6 @@ export default function App() {
             </div>
           </div>
         </div>
-      )}
-
-      {/* Desktop Floating Match Chat Pill (stays mounted while drawer opens so Escape returns focus cleanly) */}
-      {!showDesktopLiveRail && (
-        <button
-          type="button"
-          aria-hidden={chatDrawerOpen || undefined}
-          tabIndex={chatDrawerOpen ? -1 : 0}
-          onClick={() => {
-            setUnreadChatCount(0);
-            setChatDrawerOpen(true);
-          }}
-          aria-label="Open live match chat"
-          className={`fixed bottom-6 right-6 z-30 hidden items-center gap-2 rounded-full bg-[#0B1F17] px-4 py-3 text-xs font-bold text-white shadow-[0_10px_28px_-8px_rgba(11,31,23,0.55)] ring-1 ring-white/15 transition-[background-color,transform,opacity] hover:bg-[#143729] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] focus-visible:ring-offset-2 lg:inline-flex ${
-            chatDrawerOpen ? 'pointer-events-none opacity-0' : 'opacity-100'
-          }`}
-        >
-          <span className="h-2 w-2 rounded-full bg-[#74E0A8] animate-kb-live-dot" aria-hidden="true" />
-          <ChatCircleText size={16} weight="fill" aria-hidden="true" />
-          <span>Match Chat</span>
-          {unreadChatCount > 0 && (
-            <span className="ml-0.5 rounded-full bg-[#E23744] px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-white">
-              {unreadChatCount > 99 ? '99+' : unreadChatCount}
-            </span>
-          )}
-        </button>
       )}
 
       {/* Desktop Slide-Over Match Chat Drawer */}

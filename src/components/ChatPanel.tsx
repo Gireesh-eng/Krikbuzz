@@ -318,7 +318,7 @@ export function ChatPanel({
               </p>
             </div>
           ) : (
-            <div className="space-y-0.5">
+            <div className="space-y-0">
               {groupedMessages.map(({ msg, groupedWithPrev }) => {
                 if (msg.kind === 'system') {
                   return (
@@ -326,7 +326,7 @@ export function ChatPanel({
                       key={msg.id}
                       role="separator"
                       aria-label={msg.text}
-                      className="my-3 flex items-center gap-2.5 px-1"
+                      className="my-2.5 flex items-center gap-2.5 px-1"
                     >
                       <span className="h-px flex-1 bg-black/10" aria-hidden="true" />
                       <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-[#0D5C3E]">
@@ -341,15 +341,15 @@ export function ChatPanel({
                 return (
                   <div
                     key={msg.id}
-                    className={`flex items-start gap-2.5 rounded-xl px-2 py-1 transition-colors ${
-                      groupedWithPrev ? 'mt-0' : 'mt-2.5 first:mt-0'
+                    className={`flex items-start gap-2.5 rounded-xl px-2 transition-colors ${
+                      groupedWithPrev ? 'py-0.5' : 'mt-2.5 py-0.5 first:mt-0'
                     } ${isMine ? 'bg-[#EFF8F3]' : 'hover:bg-[#F8F8FA]'}`}
                   >
                     <div className="w-7 shrink-0 pt-0.5">
                       {!groupedWithPrev && (
                         <span
                           aria-hidden="true"
-                          className={`flex h-7 w-7 items-center justify-center rounded-full font-mono text-[10px] font-bold ${
+                          className={`flex h-7 w-7 items-center justify-center rounded-full text-[10px] font-bold ${
                             isMine ? 'bg-[#0D5C3E] text-white' : getAvatarTint(msg.userId)
                           }`}
                         >
@@ -357,7 +357,7 @@ export function ChatPanel({
                         </span>
                       )}
                     </div>
-                    <div className="min-w-0 flex-1 py-0.5">
+                    <div className="min-w-0 flex-1 py-0">
                       {!groupedWithPrev && (
                         <div className="flex items-baseline gap-2">
                           <span
@@ -367,7 +367,7 @@ export function ChatPanel({
                           >
                             {msg.userName}
                           </span>
-                          <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#5F6672]">
+                          <span className="shrink-0 text-[10px] font-medium tabular-nums text-[#5F6672]">
                             {formatTime(msg.createdAt)}
                           </span>
                         </div>

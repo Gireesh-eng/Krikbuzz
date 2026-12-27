@@ -101,9 +101,14 @@ export function FeedView({ balls, inningsSummaries, loading, rightHeaderSlot }: 
                   Innings {summary.innings} Summary
                 </h2>
                 {!isExpanded && summary.highlights[0] && (
-                  <span className="truncate text-[11px] font-medium text-[#2E5742]">
-                    {summary.highlights[0]}
-                  </span>
+                  <>
+                    <span className="hidden truncate text-[11px] font-medium text-[#2E5742] sm:inline">
+                      {summary.highlights[0]}
+                    </span>
+                    <span className="shrink-0 text-[11px] font-semibold text-[#2E5742] sm:hidden">
+                      3 highlights
+                    </span>
+                  </>
                 )}
               </div>
               <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-[#0D5C3E]">

@@ -8,7 +8,7 @@ import {
   Target,
   Trophy,
 } from '@phosphor-icons/react';
-import { getTeamShort } from '../shared/teams';
+import { getTeamAccent, getTeamShort } from '../shared/teams';
 import { computeTournamentLeaders, type TournamentState } from '../shared/tournament';
 import type { BallRecord, MatchContext } from '../shared/types';
 
@@ -348,7 +348,7 @@ export function StatsView({
         </div>
 
         <div
-          className="inline-flex rounded-xl border border-black/10 bg-[#EAEAEF] p-1"
+          className="inline-flex rounded-xl bg-[#EAEAEF] p-1"
           role="tablist"
           aria-label="Stats scope"
         >
@@ -357,9 +357,9 @@ export function StatsView({
             role="tab"
             aria-selected={scope === 'season'}
             onClick={() => setScope('season')}
-            className={`min-h-[40px] rounded-[9px] px-3 text-xs font-bold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] ${
+            className={`min-h-[38px] rounded-[9px] px-3.5 text-xs font-bold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] ${
               scope === 'season'
-                ? 'bg-[#0B1F17] text-white'
+                ? 'bg-white text-[#1A1D21] shadow-[0_2px_6px_rgba(16,24,32,0.08)]'
                 : 'text-[#4A515D] hover:text-[#1A1D21]'
             }`}
           >
@@ -370,9 +370,9 @@ export function StatsView({
             role="tab"
             aria-selected={scope === 'match'}
             onClick={() => setScope('match')}
-            className={`min-h-[40px] rounded-[9px] px-3 text-xs font-bold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] ${
+            className={`min-h-[38px] rounded-[9px] px-3.5 text-xs font-bold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] ${
               scope === 'match'
-                ? 'bg-[#0B1F17] text-white'
+                ? 'bg-white text-[#1A1D21] shadow-[0_2px_6px_rgba(16,24,32,0.08)]'
                 : 'text-[#4A515D] hover:text-[#1A1D21]'
             }`}
           >
@@ -399,8 +399,13 @@ export function StatsView({
                   <div className="truncate font-display text-lg font-extrabold text-[#1A1D21]">
                     {summary.orangeCap.name}
                   </div>
-                  <div className="font-mono text-[11px] font-semibold text-[#5F6672]">
-                    {summary.orangeCap.team} ({getTeamShort(summary.orangeCap.team)})
+                  <div className="mt-0.5 inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#5F6672]">
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: getTeamAccent(summary.orangeCap.team) }}
+                      aria-hidden="true"
+                    />
+                    {summary.orangeCap.team}
                   </div>
                 </div>
                 <div className="shrink-0 text-right">
@@ -469,8 +474,13 @@ export function StatsView({
                   <div className="truncate font-display text-lg font-extrabold text-[#1A1D21]">
                     {summary.purpleCap.name}
                   </div>
-                  <div className="font-mono text-[11px] font-semibold text-[#5F6672]">
-                    {summary.purpleCap.team} ({getTeamShort(summary.purpleCap.team)})
+                  <div className="mt-0.5 inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#5F6672]">
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: getTeamAccent(summary.purpleCap.team) }}
+                      aria-hidden="true"
+                    />
+                    {summary.purpleCap.team}
                   </div>
                 </div>
                 <div className="shrink-0 text-right">

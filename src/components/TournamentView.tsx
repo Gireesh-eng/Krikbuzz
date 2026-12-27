@@ -65,8 +65,10 @@ function GroupTable({
                         <span
                           title="Playing now"
                           aria-label="Playing now"
-                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E23744] animate-kb-live-dot"
-                        />
+                          className="rounded bg-[#FEF1F2] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#D92D3A]"
+                        >
+                          Live
+                        </span>
                       )}
                       {row.qualified && (
                         <span
@@ -260,56 +262,105 @@ export function TournamentView({ tournament, liveTeams = [] }: TournamentViewPro
         <GroupTable title="Group B Points Table" rows={tournament.groupBStandings} liveTeams={liveTeams} />
       </div>
 
-      {/* Knockout Bracket */}
+      {/* Knockout Bracket (connected SF1 / SF2 -> Final on sm+) */}
       <section className="kb-sheet p-4 sm:p-5">
         <h3 className="font-display text-sm font-extrabold text-[#1C1C1C]">Knockout Bracket</h3>
-        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          {[sf1, sf2, finalFix].filter(Boolean).map((fix) => {
-            if (!fix) return null;
-            const isFinal = fix.stage === 'final';
-            return (
-              <div
-                key={fix.id}
-                className={`rounded-xl border p-3 ${
-                  fix.status === 'live'
-                    ? 'border-[#0D5C3E] bg-[#EFF8F3]'
-                    : isFinal
-                    ? 'border-[#FDE68A] bg-[#FFFBEB]'
-                    : 'border-black/12 bg-[#F8F8FA]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-[#696969]">
-                  <span>{fix.stageLabel}</span>
-                  {fix.status === 'live' && (
-                    <span className="rounded bg-[#E23744] px-1.5 py-0.5 text-[9px] text-white">
-                      Live
+        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_28px_1fr] sm:items-center sm:gap-0">
+          <div className="space-y-2.5">
+            {[sf1, sf2].filter(Boolean).map((fix) => {
+              if (!fix) return null;
+              return (
+                <div
+                  key={fix.id}
+                  className={`rounded-xl border p-3 ${
+                    fix.status === 'live'
+                      ? 'border-[#0D5C3E] bg-[#EFF8F3]'
+                      : 'border-black/12 bg-[#F8F8FA]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-[#696969]">
+                    <span>{fix.stageLabel}</span>
+                    {fix.status === 'live' && (
+                      <span className="rounded bg-[#E23744] px-1.5 py-0.5 text-[9px] text-white">
+                        Live
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-1.5 space-y-1 text-xs font-extrabold text-[#1C1C1C]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span>{fix.teamA ?? fix.placeholderA}</span>
+                      {fix.result && (
+                        <span className="font-mono text-[11px] font-semibold text-[#5E636E]">
+                          {fix.result.teamARuns}/{fix.result.teamAWickets}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span>{fix.teamB ?? fix.placeholderB}</span>
+                      {fix.result && (
+                        <span className="font-mono text-[11px] font-semibold text-[#5E636E]">
+                          {fix.result.teamBRuns}/{fix.result.teamBWickets}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="mt-1.5 text-[11px] font-medium text-[#0D5C3E]">
+                    {fix.result ? fix.result.summary : fix.venue}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Hairline bracket connector */}
+          <div className="hidden h-full flex-col items-center justify-center sm:flex" aria-hidden="true">
+            <svg viewBox="0 0 28 140" className="h-[130px] w-7 text-black/20" fill="none">
+              <path d="M0 32 H14 V108 H0 M14 70 H28" stroke="currentColor" strokeWidth="1.5" />
+            </svg>
+          </div>
+
+          {finalFix && (
+            <div
+              className={`rounded-xl border p-3.5 ${
+                finalFix.status === 'live'
+                  ? 'border-[#0D5C3E] bg-[#EFF8F3]'
+                  : 'border-[#FDE68A] bg-[#FFFBEB]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-[#92400E]">
+                <span className="inline-flex items-center gap-1">
+                  <Crown size={12} weight="fill" aria-hidden="true" />
+                  {finalFix.stageLabel}
+                </span>
+                {finalFix.status === 'live' && (
+                  <span className="rounded bg-[#E23744] px-1.5 py-0.5 text-[9px] text-white">
+                    Live
+                  </span>
+                )}
+              </div>
+              <div className="mt-2 space-y-1 text-xs font-extrabold text-[#1C1C1C]">
+                <div className="flex items-center justify-between gap-2">
+                  <span>{finalFix.teamA ?? finalFix.placeholderA}</span>
+                  {finalFix.result && (
+                    <span className="font-mono text-[11px] font-semibold text-[#5E636E]">
+                      {finalFix.result.teamARuns}/{finalFix.result.teamAWickets}
                     </span>
                   )}
                 </div>
-                <div className="mt-2 space-y-1 text-xs font-extrabold text-[#1C1C1C]">
-                  <div className="flex items-center justify-between gap-2">
-                    <span>{fix.teamA ?? fix.placeholderA}</span>
-                    {fix.result && (
-                      <span className="font-mono text-[11px] font-semibold text-[#5E636E]">
-                        {fix.result.teamARuns}/{fix.result.teamAWickets}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span>{fix.teamB ?? fix.placeholderB}</span>
-                    {fix.result && (
-                      <span className="font-mono text-[11px] font-semibold text-[#5E636E]">
-                        {fix.result.teamBRuns}/{fix.result.teamBWickets}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div className="mt-2 text-[11px] font-medium text-[#0D5C3E]">
-                  {fix.result ? fix.result.summary : fix.venue}
+                <div className="flex items-center justify-between gap-2">
+                  <span>{finalFix.teamB ?? finalFix.placeholderB}</span>
+                  {finalFix.result && (
+                    <span className="font-mono text-[11px] font-semibold text-[#5E636E]">
+                      {finalFix.result.teamBRuns}/{finalFix.result.teamBWickets}
+                    </span>
+                  )}
                 </div>
               </div>
-            );
-          })}
+              <div className="mt-2 text-[11px] font-semibold text-[#0D5C3E]">
+                {finalFix.result ? finalFix.result.summary : finalFix.venue}
+              </div>
+            </div>
+          )}
         </div>
       </section>
 

@@ -79,6 +79,37 @@ export function ScorecardView({
     });
   }, [context, allBalls, effectiveSelectedInnings, currentInnings, maxOvers]);
 
+  const inn1Overs = useMemo(() => {
+    const map = new Map<number, { runs: number; wickets: number }>();
+    for (const b of allBalls) {
+      if (b.innings !== 1) continue;
+      const cur = map.get(b.over) ?? { runs: 0, wickets: 0 };
+      cur.runs += b.totalRuns;
+      if (b.isWicket) cur.wickets += 1;
+      map.set(b.over, cur);
+    }
+    return map;
+  }, [allBalls]);
+
+  const inn2Overs = useMemo(() => {
+    const map = new Map<number, { runs: number; wickets: number }>();
+    for (const b of allBalls) {
+      if (b.innings !== 2) continue;
+      const cur = map.get(b.over) ?? { runs: 0, wickets: 0 };
+      cur.runs += b.totalRuns;
+      if (b.isWicket) cur.wickets += 1;
+      map.set(b.over, cur);
+    }
+    return map;
+  }, [allBalls]);
+
+  const maxOverRuns = useMemo(() => {
+    let peak = 12;
+    for (const v of inn1Overs.values()) peak = Math.max(peak, v.runs);
+    for (const v of inn2Overs.values()) peak = Math.max(peak, v.runs);
+    return peak;
+  }, [inn1Overs, inn2Overs]);
+
   const liveScoreboard = context?.scoreboard ?? null;
   const winProb = useMemo(
     () =>
@@ -229,68 +260,87 @@ export function ScorecardView({
         </button>
       </div>
 
-      {/* Compact Win Probability Strip */}
+      {/* Manhattan Over-by-Over Runs Comparison Chart + Win Probability (zero-dep inline SVG) */}
       {context && liveScoreboard && (
         <section
-          aria-label="Live win probability"
-          className="kb-sheet px-4 py-2.5 sm:px-5"
+          aria-label="Over-by-over run comparison"
+          className="kb-sheet p-4 sm:px-5 sm:py-4"
         >
-          {winProb ? (
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <span className="inline-flex items-center gap-1.5 font-bold text-[#1A1D21]">
-                  <TrendUp size={13} weight="bold" className="text-[#0D5C3E]" aria-hidden="true" />
-                  Win probability
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-display text-sm font-extrabold text-[#1A1D21]">
+              <TrendUp size={15} weight="bold" className="text-[#0D5C3E]" aria-hidden="true" />
+              Over-by-Over Runs
+            </span>
+            <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-[#5F6672]">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: getTeamAccent(context.teamA) }} aria-hidden="true" />
+                {getTeamShort(context.teamA)}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: getTeamAccent(context.teamB) }} aria-hidden="true" />
+                {getTeamShort(context.teamB)}
+              </span>
+              {winProb ? (
+                <span className="rounded-md bg-[#F4F4F6] px-2 py-0.5 font-bold tabular-nums text-[#1A1D21]">
+                  {getTeamShort(context.teamA)} {winProb.teamAPct}% / {winProb.teamBPct}% {getTeamShort(context.teamB)}
                 </span>
-                <span className="font-mono text-[11px] text-[#5F6672] tabular-nums">
-                  {context.status === 'completed'
-                    ? 'Final result'
-                    : liveScoreboard.runsNeeded !== null && liveScoreboard.ballsRemaining !== null
-                    ? `${getTeamShort(context.teamB)} need ${liveScoreboard.runsNeeded} in ${liveScoreboard.ballsRemaining}b`
-                    : 'Live chase'}
+              ) : projectedScore !== null ? (
+                <span className="rounded-md bg-[#EFF8F3] px-2 py-0.5 font-bold tabular-nums text-[#0D5C3E]">
+                  Proj {projectedScore}
                 </span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <span className="w-16 shrink-0 font-mono text-xs font-extrabold tabular-nums text-[#1A1D21] whitespace-nowrap">
-                  {getTeamShort(context.teamA)} {winProb.teamAPct}%
-                </span>
-                <div
-                  className="relative h-2 min-w-0 flex-1 overflow-hidden rounded-full"
-                  style={{ backgroundColor: getTeamAccent(context.teamB) }}
-                  role="img"
-                  aria-label={`${context.teamA} ${winProb.teamAPct} percent, ${context.teamB} ${winProb.teamBPct} percent`}
-                >
-                  <div
-                    className="h-full w-full origin-left transition-transform duration-300"
-                    style={{
-                      transform: `scaleX(${Math.max(0, Math.min(1, winProb.teamAPct / 100))})`,
-                      backgroundColor: getTeamAccent(context.teamA),
-                    }}
-                  />
+              ) : null}
+            </div>
+          </div>
+
+          <div className="mt-3 grid grid-cols-5 gap-2 sm:gap-4" role="img" aria-label={`Over-by-over run comparison for ${context.teamA} and ${context.teamB}`}>
+            {Array.from({ length: maxOvers }, (_, idx) => {
+              const ov = idx + 1;
+              const a = inn1Overs.get(ov);
+              const b = inn2Overs.get(ov);
+              const aPct = a ? Math.max(8, Math.round((a.runs / maxOverRuns) * 100)) : 0;
+              const bPct = b ? Math.max(8, Math.round((b.runs / maxOverRuns) * 100)) : 0;
+              return (
+                <div key={ov} className="flex flex-col items-center gap-1.5">
+                  <div className="flex h-20 w-full items-end justify-center gap-1.5 rounded-lg bg-[#F8F8FA] px-1.5 pb-1.5 pt-2 sm:h-24">
+                    <div className="flex h-full w-3.5 flex-col items-center justify-end sm:w-5">
+                      {a && (
+                        <>
+                          {a.wickets > 0 && (
+                            <span className="mb-0.5 h-1.5 w-1.5 rounded-full bg-[#E23744]" title={`${a.wickets} wicket`} />
+                          )}
+                          <div
+                            className="w-full rounded-t-[4px] transition-[height] duration-300"
+                            style={{ height: `${aPct}%`, backgroundColor: getTeamAccent(context.teamA) }}
+                            title={`${context.teamA} Over ${ov}: ${a.runs} runs`}
+                          />
+                        </>
+                      )}
+                    </div>
+                    <div className="flex h-full w-3.5 flex-col items-center justify-end sm:w-5">
+                      {b && (
+                        <>
+                          {b.wickets > 0 && (
+                            <span className="mb-0.5 h-1.5 w-1.5 rounded-full bg-[#E23744]" title={`${b.wickets} wicket`} />
+                          )}
+                          <div
+                            className="w-full rounded-t-[4px] transition-[height] duration-300"
+                            style={{ height: `${bPct}%`, backgroundColor: getTeamAccent(context.teamB) }}
+                            title={`${context.teamB} Over ${ov}: ${b.runs} runs`}
+                          />
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-[10px] font-bold text-[#4A515D]">Ov {ov}</div>
+                    <div className="font-mono text-[10px] font-semibold tabular-nums text-[#5F6672]">
+                      {a ? a.runs : '-'} / {b ? b.runs : '-'}
+                    </div>
+                  </div>
                 </div>
-                <span className="w-16 shrink-0 text-right font-mono text-xs font-extrabold tabular-nums text-[#1A1D21] whitespace-nowrap">
-                  {winProb.teamBPct}% {getTeamShort(context.teamB)}
-                </span>
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 font-bold text-[#1A1D21]">
-                <TrendUp size={13} weight="bold" className="text-[#0D5C3E]" aria-hidden="true" />
-                Win probability
-              </span>
-              <span className="text-[11px] text-[#5F6672]">
-                {projectedScore !== null ? (
-                  <>
-                    Projected <strong className="font-mono font-bold tabular-nums text-[#0D5C3E]">{projectedScore}</strong>
-                    {' '}at {liveScoreboard.runRate.toFixed(2)}/ov
-                  </>
-                ) : (
-                  'Unlocks in 2nd innings'
-                )}
-              </span>
-            </div>
-          )}
+              );
+            })}
+          </div>
         </section>
       )}
 

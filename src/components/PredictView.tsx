@@ -324,9 +324,9 @@ export function PredictView({
           <div className="px-5 py-6 text-center text-xs text-[#696969]">
             <p className="font-semibold text-[#1C1C1C]">No scored overs yet</p>
             <p className="mt-1">Standings update automatically right after the next over finishes.</p>
-            <div className="mt-3 flex items-center justify-center gap-2 font-mono text-[11px]">
+            <div className="mt-3 flex items-center justify-center gap-2 text-[11px]">
               <span className="rounded-md bg-[#EFF8F3] px-2 py-1 font-bold text-[#0D5C3E]">Exact +10</span>
-              <span className="rounded-md bg-[#FFFBEB] px-2 py-1 font-bold text-[#9A5B00]">Next +3</span>
+              <span className="rounded-md bg-[#FFFBEB] px-2 py-1 font-bold text-[#9A5B00]">Adjacent +3</span>
               <span className="rounded-md bg-[#F4F4F6] px-2 py-1 font-bold text-[#5F6672]">Miss 0</span>
             </div>
           </div>

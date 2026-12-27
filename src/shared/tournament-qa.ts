@@ -664,8 +664,8 @@ export function answerQuestionDeterministically(params: {
           {
             type: 'table',
             title: 'Season Winners',
-            columns: ['Season', 'Champion', 'Runner-up'],
-            rows: compact.pastChampions.map((c) => [`S${c.season}`, c.champion, c.runnerUp]),
+            columns: ['Season', 'Champion', 'Runner-up', 'Result'],
+            rows: compact.pastChampions.map((c) => [`S${c.season}`, c.champion, c.runnerUp, c.summary]),
             initialRows: 8,
             highlightCol: 1,
           },

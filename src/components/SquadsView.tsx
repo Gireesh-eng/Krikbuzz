@@ -118,9 +118,9 @@ export function SquadsView({
 
   return (
     <div className="animate-kb-view space-y-4">
-      {/* Dynamic Team Switcher */}
+      {/* Compact Team Switcher matching Scorecard innings switcher */}
       <div
-        className="grid grid-cols-2 rounded-xl bg-[#EAEAEF] p-1"
+        className="grid w-full grid-cols-2 rounded-xl bg-[#EAEAEF] p-1 sm:inline-grid sm:w-auto sm:min-w-[300px]"
         role="tablist"
         aria-label="Squad selector"
       >
@@ -233,7 +233,7 @@ export function SquadsView({
                     </div>
                   )}
                   {!hasBatted && !hasBowled && (
-                    <span className="text-[11px] font-medium text-[#5F6672]">Yet to feature</span>
+                    <span className="text-[11px] font-medium text-[#5F6672]">Yet to bat</span>
                   )}
                 </div>
               </li>
