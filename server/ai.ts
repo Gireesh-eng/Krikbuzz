@@ -21,8 +21,8 @@ const ai = geminiApiKey
     })
   : null;
 
-// Dedicated models: gemini-helium handles user-initiated Ask AI (preserves quota & handles typos/natural phrasing)
-const ASK_MODEL = 'gemini-helium';
+// Dedicated models: try fast Flash-Lite first for snappy Ask AI answers, with Helium fallback
+const ASK_MODELS = ['gemini-3.5-flash-lite', 'gemini-helium'] as const;
 const MODERATION_MODEL = 'gemini-3.5-flash-lite';
 const QUOTA_COOLDOWN_MS = 5 * 60_000;
 const TIMEOUT_COOLDOWN_MS = 60_000;
@@ -148,6 +148,7 @@ function parseAiAskJson(raw: string): AskResponsePayload | null {
       headline || (bullets && bullets.length > 0)
         ? {
             headline,
+            body: obj.answer.trim(),
             sections:
               bullets && bullets.length > 0 ? [{ type: 'bullets', items: bullets }] : undefined,
           }
@@ -187,8 +188,9 @@ export async function answerMatchQuestion(
     return { ...deterministic, source: 'instant' };
   }
 
-  // Only invoke Gemini for open-ended/freeform questions that the deterministic engine could not directly answer
-  if (!isModelAvailable(ASK_MODEL)) {
+  // Try fast Gemini model chain for open-ended/unknown/random questions
+  const availableAskModels = ASK_MODELS.filter((m) => isModelAvailable(m));
+  if (availableAskModels.length === 0) {
     return {
       ...deterministic,
       source: isGenericDeterministicAnswer(deterministic) ? undefined : 'instant',
@@ -237,51 +239,55 @@ export async function answerMatchQuestion(
     : null;
 
   const systemInstruction = [
-    'You are the grounded cricket stats assistant for the Krikbuzz Live Champions T5 Cup (5-over-per-innings T5 format).',
-    'Answer EVERY user question about the live match, current season leaders/players/fixtures/venues, squads/captains/wicketkeepers, points table, and ALL past tournament seasons accurately using ONLY the provided MatchContext JSON and TournamentContext JSON.',
-    'For completed seasons with full event archives (hasFullEventArchive=true), use finalScorecard, semiFinals, matchResults, finalStandings, records (highestScore, mostSixes, mostFours, mostBoundaries, bestStrikeRate, bestEconomy, bestFigures, highestTeamTotal, lowestTeamTotal), orangeCap, purpleCap, topBatters, and topBowlers.',
-    'Understand typos, missing spaces (e.g. "newzeland" means New Zealand, "ind" means India, "sa" means South Africa, "s2" means Season 2), informal grammar, and phrasing variations effortlessly.',
-    'You have NO direct database access; all allowed read-only data is inside the JSON.',
-    'When answering which season(s) a team won, list the exact season numbers in ascending order and who they beat (and mention if they won 0 titles or finished runner-up).',
-    'If a question asks for player stats, awards, or match scorecards that are missing from a season record, honestly state what is available in the JSON and NEVER invent or guess numbers.',
-    'If a question is genuinely ambiguous (missing whether the user means this live match, the current season, or a past season), ask one short clarifying question with scope "clarify" and 2 to 4 concise clickable clarifyingOptions.',
-    'If a question asks about unrelated topics or external real-world cricket history (e.g. weather, 2011 World Cup, IPL, biographies), politely explain you only have data for the live match and Champions T5 Cup archive.',
+    'You are the lively, grounded cricket assistant for Krikbuzz Live (Champions T5 Cup, 5-over-per-innings T5 format).',
+    'Answer ANY user question naturally — including casual banter, random questions, general cricket concepts (like NRR, CRR, RRR, strike rate, economy, powerplay, super over), and questions with typos/slang ("u", "r", "ur", "newzeland", "ind", "sa", "s2").',
+    'For match/season/tournament stats, use ONLY the provided MatchContext JSON and TournamentContext JSON. NEVER invent or guess match numbers, scores, or player stats.',
+    'For completed seasons with full event archives (hasFullEventArchive=true), use finalScorecard, semiFinals, matchResults, finalStandings, records, orangeCap, purpleCap, topBatters, and topBowlers.',
+    'When answering which season(s) a team won, list exact season numbers in ascending order and who they beat.',
+    'If asked for external real-world facts not in the JSON (e.g. weather, 2011 World Cup, IPL, biographies), politely say you only have live match and Champions T5 Cup archive data — keep the tone friendly and helpful, and tie back to the live match when natural.',
+    'If a question is genuinely ambiguous (live match vs current season vs past season), ask one short clarifying question with scope "clarify" and 2 to 4 concise clickable clarifyingOptions.',
     'Do not use "#", "·", "—", or "–" characters.',
-    'Reply ONLY with valid JSON: {"headline":"short 3-8 word summary","answer":"1-2 clear concise sentences","bullets":["optional short key stat lines"],"scope":"match"|"season"|"tournament"|"clarify","clarifyingOptions":["optional short follow-up"]}.',
+    'Reply ONLY with valid JSON: {"headline":"short 3-8 word summary","answer":"1-2 friendly, clear concise sentences","bullets":["optional short key stat lines"],"scope":"match"|"season"|"tournament"|"clarify","clarifyingOptions":["optional short follow-up"]}.',
   ].join(' ');
 
-  const output = await callGeminiText({
-    model: ASK_MODEL,
-    systemInstruction,
-    input: JSON.stringify({
-      matchContext: compactMatch,
-      tournamentContext: compactTournament
-        ? {
-            ...compactTournament,
-            // Trim bulky historical arrays unless user explicitly asked about a season
-            pastChampions: compactTournament.pastChampions.map((c) =>
-              requestedSeasonHint === c.season
-                ? c
-                : {
-                    season: c.season,
-                    champion: c.champion,
-                    runnerUp: c.runnerUp,
-                    summary: c.summary,
-                    orangeCap: c.orangeCap,
-                    purpleCap: c.purpleCap,
-                    topBatters: c.topBatters,
-                    topBowlers: c.topBowlers,
-                    hasArchivedPlayerStats: c.hasArchivedPlayerStats,
-                    hasFullEventArchive: c.hasFullEventArchive,
-                  }
-            ),
-          }
-        : null,
-      question,
-    }),
-    timeoutMs: 6000,
-    thinkingLevel: 'minimal',
+  const payloadInput = JSON.stringify({
+    matchContext: compactMatch,
+    tournamentContext: compactTournament
+      ? {
+          ...compactTournament,
+          // Trim bulky historical arrays unless user explicitly asked about a season
+          pastChampions: compactTournament.pastChampions.map((c) =>
+            requestedSeasonHint === c.season
+              ? c
+              : {
+                  season: c.season,
+                  champion: c.champion,
+                  runnerUp: c.runnerUp,
+                  summary: c.summary,
+                  orangeCap: c.orangeCap,
+                  purpleCap: c.purpleCap,
+                  topBatters: c.topBatters,
+                  topBowlers: c.topBowlers,
+                  hasArchivedPlayerStats: c.hasArchivedPlayerStats,
+                  hasFullEventArchive: c.hasFullEventArchive,
+                }
+          ),
+        }
+      : null,
+    question,
   });
+
+  let output: string | null = null;
+  for (const model of availableAskModels) {
+    output = await callGeminiText({
+      model,
+      systemInstruction,
+      input: payloadInput,
+      timeoutMs: model === 'gemini-helium' ? 8000 : 6000,
+      thinkingLevel: model === 'gemini-helium' ? 'minimal' : undefined,
+    });
+    if (output) break;
+  }
 
   if (!output) {
     return {

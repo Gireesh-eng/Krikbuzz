@@ -526,6 +526,15 @@ test('fuzzy team matching handles typos and missing spaces including "which seas
   });
   assert.equal(helpRes.source, 'instant');
   assert.ok(helpRes.structured?.sections?.[0]?.type === 'bullets');
+
+  const helpSlangRes = answerQuestionDeterministically({
+    question: 'what can u do',
+    context: ctx,
+    tournament: t,
+  });
+  assert.equal(helpSlangRes.source, 'instant');
+  assert.equal(isGenericDeterministicAnswer(helpSlangRes), false);
+  assert.ok(helpSlangRes.structured?.sections?.[0]?.type === 'bullets');
 });
 
 test('run out dismissal omits bowler credit ("run out" instead of "run out b Bowler")', () => {

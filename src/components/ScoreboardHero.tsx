@@ -350,7 +350,7 @@ export function ScoreboardHero({
                 </div>
 
                 {/* Clean metric chips — separators hide on narrow screens so wrapped lines never show leading or trailing dots */}
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#C7D4CD]">
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#C7D4CD]">
                   <span className="font-mono tabular-nums">
                     CRR <strong className="font-bold text-white">{scoreboard.runRate.toFixed(2)}</strong>
                   </span>
@@ -404,13 +404,13 @@ export function ScoreboardHero({
                 </div>
 
                 {context?.resultText && (
-                  <p className="mt-1.5 text-xs font-semibold text-[#FCD34D] sm:text-[13px]">
+                  <p className="mt-3.5 inline-flex flex-wrap items-center rounded-lg bg-[#FCD34D]/12 px-2.5 py-1 text-xs font-semibold text-[#FCD34D] ring-1 ring-[#FCD34D]/25 sm:text-[13px]">
                     {context.resultText.replace(/\.$/, '')}
                     {context.status === 'completed' ? ' · Next match starting soon' : ''}
                   </p>
                 )}
                 {!context?.resultText && context?.status === 'completed' && (
-                  <p className="mt-1.5 text-xs font-semibold text-[#FCD34D] sm:text-[13px]">
+                  <p className="mt-3.5 inline-flex flex-wrap items-center rounded-lg bg-[#FCD34D]/12 px-2.5 py-1 text-xs font-semibold text-[#FCD34D] ring-1 ring-[#FCD34D]/25 sm:text-[13px]">
                     Match finished · Next match starting soon
                   </p>
                 )}
@@ -475,7 +475,7 @@ export function ScoreboardHero({
         </div>
 
         {/* Auto-scrolling Recent deliveries strip + compact Win Probability */}
-        <div className="mt-3.5 flex items-center gap-2.5 border-t border-white/15 pt-3">
+        <div className="mt-4 flex items-center gap-2.5 border-t border-white/15 pt-3">
           <span className="shrink-0 text-[11px] font-semibold text-[#A8BBB1] whitespace-nowrap">
             Recent
           </span>

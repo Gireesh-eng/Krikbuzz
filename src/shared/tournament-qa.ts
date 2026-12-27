@@ -564,7 +564,7 @@ export function answerQuestionDeterministically(params: {
 
   if (
     !hasStatIntent &&
-    (/\b(help|what\s+can\s+you\s+do|how\s+to\s+use|commands|what\s+can\s+i\s+ask|who\s+are\s+you|what\s+are\s+you|are\s+you\s+(ai|a\s+bot)|features)\b/i.test(q) ||
+    (/\b(help|what\s+can\s+(you|u)\s+do|what\s+do\s+(you|u)\s+do|how\s+to\s+use|commands|what\s+can\s+i\s+ask|who\s+(are|r)\s+(you|u)|what\s+(are|r)\s+(you|u)|are\s+(you|u)\s+(ai|a\s+bot)|features)\b/i.test(q) ||
       /^intro[!.,\s]*$/i.test(q))
   ) {
     return {
