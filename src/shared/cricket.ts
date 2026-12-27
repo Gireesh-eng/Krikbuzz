@@ -342,7 +342,10 @@ export function buildMatchContext(params: {
     if (ball.isWicket) {
       runningWickets += 1;
       batter.isOut = true;
-      batter.dismissal = `${ball.wicketType || 'out'} b ${ball.bowler}`;
+      batter.dismissal =
+        ball.wicketType === 'run out'
+          ? 'run out'
+          : `${ball.wicketType || 'out'} b ${ball.bowler}`;
       if (ball.wicketType !== 'run out') {
         bowler.wickets += 1;
       }

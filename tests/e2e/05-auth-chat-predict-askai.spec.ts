@@ -76,10 +76,10 @@ test.describe('Auth Modal, Sign-In Flow, Predict, Chat, Ask AI, and API RBAC', (
     await page.getByRole('button', { name: 'Send question' }).click();
     await expect(askRegion).toContainText(/Season|champions|won/i, { timeout: 15_000 });
 
-    // Lively conversational greeting returns live context + interactive follow-up chips
-    await input.fill('hi');
+    // Lively conversational banter returns live context + interactive follow-up chips
+    await input.fill('hey how are u doin man');
     await page.getByRole('button', { name: 'Send question' }).click();
-    await expect(askRegion).toContainText(/is (live|final)/i, { timeout: 10_000 });
+    await expect(askRegion).toContainText(/Doing great|is (live|final)/i, { timeout: 10_000 });
     await expect(askRegion).not.toContainText('does not contain a specific answer');
 
     // Thread persists across tab switches

@@ -189,7 +189,10 @@ export async function answerMatchQuestion(
 
   // Only invoke Gemini for open-ended/freeform questions that the deterministic engine could not directly answer
   if (!isModelAvailable(ASK_MODEL)) {
-    return { ...deterministic, source: 'instant' };
+    return {
+      ...deterministic,
+      source: isGenericDeterministicAnswer(deterministic) ? undefined : 'instant',
+    };
   }
 
   const compactMatch = {
@@ -280,7 +283,12 @@ export async function answerMatchQuestion(
     thinkingLevel: 'minimal',
   });
 
-  if (!output) return { ...deterministic, source: 'instant' };
+  if (!output) {
+    return {
+      ...deterministic,
+      source: isGenericDeterministicAnswer(deterministic) ? undefined : 'instant',
+    };
+  }
   const parsed = parseAiAskJson(output);
   if (parsed) return parsed;
   const cleanPlain = output
@@ -291,7 +299,10 @@ export async function answerMatchQuestion(
   if (cleanPlain && !cleanPlain.startsWith('{')) {
     return { answer: cleanPlain, grounded: true, scope: deterministic.scope, source: 'ai' };
   }
-  return { ...deterministic, source: 'instant' };
+  return {
+    ...deterministic,
+    source: isGenericDeterministicAnswer(deterministic) ? undefined : 'instant',
+  };
 }
 
 const SPAM_LINK_PATTERN = /(https?:\/\/\S+|www\.\S+)/i;

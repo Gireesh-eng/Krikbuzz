@@ -483,20 +483,42 @@ export function answerQuestionDeterministically(params: {
     ...(compact ? ['Points table'] : ['Fall of wickets']),
   ];
 
-  // 0a. Lively, interactive conversational handlers (greetings, thanks, help, live pulse)
-  if (/^(h+i+|hey+|hello+|yo+|hola+|namaste|sup|wassup|what'?s\s+up|good\s+(morning|afternoon|evening))[!.,\s]*$/i.test(q)) {
+  // 0a. Lively, interactive conversational handlers (greetings, banter, thanks, help, live pulse)
+  // Guard with !hasStatIntent so "hey who scored highest runs in season1" always routes to stats.
+  const hasStatIntent =
+    /\b(score|runs?|wickets?|wkts?|overs?|top\s+scorer|best\s+bowler|cap|points?|table|standings?|season\s*\d+|s\d+|final|semi|won|winner|champion|trophy|trophies|titles?|beat|squad|captain|keeper|wk|bowler|batter|sixes?|fours?|boundaries|nrr|crr|rrr|fow|fall\s+of|rate|average|avg|strike\s+rate|economy|econ|partnership|target|crease|batting\s+now|last\s+over|previous\s+over|record|highest|lowest|most|history|past)\b/i.test(
+      q
+    );
+  const startsWithGreeting =
+    /^(h+i+|hey+|heya|hiya|hello+|yo+|hola+|namaste|sup|wassup|what'?s\s+up|good\s+(morning|afternoon|evening))\b/i.test(
+      q
+    );
+  const asksHowAreYou =
+    /\b(how\s+(are|r)\s+(you|u)|how'?s\s+it\s+going|hows\s+it\s+going|how\s+(you|u)\s+(doin|doing)|you\s+good|what'?s\s+good|how\s+have\s+you\s+been)\b/i.test(
+      q
+    );
+  const hasOtherQuestion =
+    !asksHowAreYou &&
+    !/what'?s\s+(up|good|happening)/i.test(q) &&
+    /\b(what|where|when|who|why|which|explain|define|calculate|capital|tell\s+me)\b/i.test(q);
+  if (!hasStatIntent && !isExternalOutOfScope(q) && !hasOtherQuestion && (startsWithGreeting || asksHowAreYou)) {
+    const opener = asksHowAreYou
+      ? "Doing great and loving the action! Thanks for asking."
+      : 'Hey! Welcome to Krikbuzz Live.';
     return {
-      answer: `Hey! Welcome to Krikbuzz Live. ${stageShort} (${context.teamA} vs ${context.teamB}) is ${context.status === 'completed' ? 'finished' : 'live'}: ${liveSnapshotLine} What would you like to check?`,
+      answer: `${opener} ${stageShort} (${context.teamA} vs ${context.teamB}) is ${context.status === 'completed' ? 'finished' : 'live'}: ${liveSnapshotLine} What would you like to check?`,
       grounded: true,
       scope: 'match',
       source: 'instant',
       clarifyingOptions: liveQuickChips,
       structured: {
-        headline: `Hey! ${context.teamA} vs ${context.teamB} is ${context.status === 'completed' ? 'final' : 'live'}`,
+        headline: asksHowAreYou
+          ? `Doing great! ${context.teamA} vs ${context.teamB} is ${context.status === 'completed' ? 'final' : 'live'}`
+          : `Hey! ${context.teamA} vs ${context.teamB} is ${context.status === 'completed' ? 'final' : 'live'}`,
         subtitle: liveSnapshotLine,
         stats: [
           { label: sb.battingTeam, value: `${sb.runs}/${sb.wickets} (${sb.overs})`, accent: 'green' },
-          ...(sb.runsNeeded !== null && sb.ballsRemaining !== null && context.status !== 'completed'
+          ...(sb.runsNeeded !== null && sb.runsNeeded > 0 && sb.ballsRemaining !== null && context.status !== 'completed'
             ? [{ label: 'Equation', value: `${sb.runsNeeded} off ${sb.ballsRemaining}`, accent: 'amber' as const }]
             : [{ label: 'Run Rate', value: sb.runRate.toFixed(2), accent: 'blue' as const }]),
           ...(context.currentStriker
@@ -507,7 +529,10 @@ export function answerQuestionDeterministically(params: {
     };
   }
 
-  if (/^(thanks?|thank\s+you|thx|ty|cheers|awesome|nice|cool|great|good\s+job|lit|super|love\s+it|amazing)[!.,\s]*$/i.test(q)) {
+  if (
+    !hasStatIntent &&
+    /^(thanks?|thank\s+you|thx|ty|cheers|awesome|nice|cool|great|good\s+job|lit|super|love\s+it|amazing)\b/i.test(q)
+  ) {
     return {
       answer: `Glad to help! Enjoy the action in ${context.teamA} vs ${context.teamB} (${sb.battingTeam} ${sb.runs}/${sb.wickets} after ${sb.overs} ov). Tap anything below to keep exploring.`,
       grounded: true,
@@ -521,7 +546,10 @@ export function answerQuestionDeterministically(params: {
     };
   }
 
-  if (/^(bye+|goodbye|see\s+ya|cya|later|good\s+night|gn)[!.,\s]*$/i.test(q)) {
+  if (
+    !hasStatIntent &&
+    /^(bye+|goodbye|see\s+ya|cya|later|good\s+night|gn|take\s+care)\b/i.test(q)
+  ) {
     return {
       answer: `See you back for the next big over! ${context.teamA} vs ${context.teamB} stands at ${sb.battingTeam} ${sb.runs}/${sb.wickets} (${sb.overs} ov).`,
       grounded: true,
@@ -530,7 +558,11 @@ export function answerQuestionDeterministically(params: {
     };
   }
 
-  if (/^(help|what\s+can\s+you\s+do|how\s+to\s+use|commands|what\s+can\s+i\s+ask|who\s+are\s+you|intro|features)[?!.,\s]*$/i.test(q)) {
+  if (
+    !hasStatIntent &&
+    (/\b(help|what\s+can\s+you\s+do|how\s+to\s+use|commands|what\s+can\s+i\s+ask|who\s+are\s+you|what\s+are\s+you|are\s+you\s+(ai|a\s+bot)|features)\b/i.test(q) ||
+      /^intro[!.,\s]*$/i.test(q))
+  ) {
     return {
       answer: `I'm your live cricket stats companion for Krikbuzz Live. Ask me anything about ${context.teamA} vs ${context.teamB}${compact ? `, Season ${compact.currentSeason} leaders, points table, squads, or past champions` : ''}.`,
       grounded: true,
@@ -562,22 +594,28 @@ export function answerQuestionDeterministically(params: {
     };
   }
 
-  if (/^(status|match\s+status|update|live\s+update|summary|recap|situation|what'?s\s+happening|whats\s+happening|wow|omg|crazy|close\s+match|thriller)[?!.,\s]*$/i.test(q)) {
+  if (
+    !hasStatIntent &&
+    /\b(status|match\s+status|update|live\s+update|summary|recap|situation|what'?s\s+happening|whats\s+happening|wow|omg|crazy|close\s+match|thriller|exciting|what\s+a\s+match|let'?s\s+go|who\s+will\s+win|who\s+wins)\b/i.test(q)
+  ) {
     const recentStrip = context.recentBalls.slice(-6).map((b) =>
       b.isWicket ? 'W' : b.extraType === 'wide' ? `${b.totalRuns}wd` : b.extraType === 'no-ball' ? `${b.totalRuns}nb` : String(b.totalRuns)
     );
+    const isPredictionAsk = /\b(who\s+will\s+win|who\s+wins)\b/i.test(q);
     return {
-      answer: `${stageShort} update: ${liveSnapshotLine}${recentStrip.length > 0 ? ` Recent balls: ${recentStrip.join(' ')}.` : ''}`,
+      answer: isPredictionAsk
+        ? `No crystal ball here, only live numbers! ${liveSnapshotLine}${recentStrip.length > 0 ? ` Last balls: ${recentStrip.join(' ')}.` : ''}`
+        : `${stageShort} update: ${liveSnapshotLine}${recentStrip.length > 0 ? ` Recent balls: ${recentStrip.join(' ')}.` : ''}`,
       grounded: true,
       scope: 'match',
       source: 'instant',
       clarifyingOptions: liveQuickChips,
       structured: {
         headline: `${stageShort}: ${sb.battingTeam} ${sb.runs}/${sb.wickets} (${sb.overs})`,
-        subtitle: liveSnapshotLine,
+        subtitle: isPredictionAsk ? `No guessing, just the live numbers: ${liveSnapshotLine}` : liveSnapshotLine,
         stats: [
           { label: 'CRR', value: sb.runRate.toFixed(2), accent: 'green' },
-          ...(sb.runsNeeded !== null && sb.ballsRemaining !== null && context.status !== 'completed'
+          ...(sb.runsNeeded !== null && sb.runsNeeded > 0 && sb.ballsRemaining !== null && context.status !== 'completed'
             ? [{ label: 'Need', value: `${sb.runsNeeded} off ${sb.ballsRemaining}`, accent: 'amber' as const }]
             : []),
           ...(sb.requiredRunRate !== null && context.status !== 'completed'
@@ -645,7 +683,7 @@ export function answerQuestionDeterministically(params: {
       trophyHeadline =
         leaders.length === 1
           ? `Most titles: ${leaders[0]} (${maxTitles})`
-          : `Most titles: ${formatList(leaders)} (${maxTitles} each)`;
+          : `Most titles: ${formatList(leaders)} (${maxTitles}\u00A0each)`;
     }
     return {
       answer: `Past champions: ${list}.${trophyLine}`,
@@ -1673,7 +1711,7 @@ export function answerQuestionDeterministically(params: {
     answer: matchAnswer,
     grounded: true,
     scope: 'match',
-    source: 'instant',
+    source: isGenericFallback ? undefined : 'instant',
     structured: matchStructured,
   };
 }

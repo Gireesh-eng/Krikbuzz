@@ -84,7 +84,10 @@ export function SquadsView({
       if (ball.runsBatter === 6) bat.sixes += 1;
       if (ball.isWicket) {
         bat.battingStatus = 'out';
-        bat.dismissal = `${ball.wicketType || 'out'} b ${ball.bowler}`;
+        bat.dismissal =
+          ball.wicketType === 'run out'
+            ? 'run out'
+            : `${ball.wicketType || 'out'} b ${ball.bowler}`;
       }
 
       const bowl = ensure(`${bowlTeam}:${ball.bowler}`);

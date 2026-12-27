@@ -470,6 +470,42 @@ test('fuzzy team matching handles typos and missing spaces including "which seas
     tournament: t,
   });
   assert.equal(isGenericDeterministicAnswer(genericRes), true);
+  assert.equal(genericRes.source, undefined);
+
+  // Natural conversational banter & small talk respond warmly with live context (never robotic refusal)
+  const banterRes = answerQuestionDeterministically({
+    question: 'hey how are u doin man',
+    context: ctx,
+    tournament: t,
+  });
+  assert.equal(banterRes.source, 'instant');
+  assert.equal(isGenericDeterministicAnswer(banterRes), false);
+  assert.match(banterRes.answer, /Doing great/i);
+  assert.ok((banterRes.clarifyingOptions?.length ?? 0) >= 3);
+
+  const thanksBroRes = answerQuestionDeterministically({
+    question: 'thanks bro!',
+    context: ctx,
+    tournament: t,
+  });
+  assert.equal(isGenericDeterministicAnswer(thanksBroRes), false);
+  assert.match(thanksBroRes.answer, /Glad to help/i);
+
+  const whoWinsRes = answerQuestionDeterministically({
+    question: 'who will win?',
+    context: ctx,
+    tournament: t,
+  });
+  assert.equal(isGenericDeterministicAnswer(whoWinsRes), false);
+  assert.match(whoWinsRes.answer, /No crystal ball/i);
+
+  const nonGreetingQuestion = answerQuestionDeterministically({
+    question: 'hey what is the capital of France',
+    context: ctx,
+    tournament: t,
+  });
+  assert.equal(isGenericDeterministicAnswer(nonGreetingQuestion), true);
+  assert.equal(nonGreetingQuestion.source, undefined);
 
   // Lively conversational greetings & help respond warmly with live context and interactive chips
   const hiRes = answerQuestionDeterministically({
@@ -490,6 +526,25 @@ test('fuzzy team matching handles typos and missing spaces including "which seas
   });
   assert.equal(helpRes.source, 'instant');
   assert.ok(helpRes.structured?.sections?.[0]?.type === 'bullets');
+});
+
+test('run out dismissal omits bowler credit ("run out" instead of "run out b Bowler")', () => {
+  const runOutBall: BallRecord = {
+    ...makeBall(1, 1, 'V. Kohli', 'P. Cummins', 0, true),
+    wicketType: 'run out',
+  };
+  const ctx = buildMatchContext({
+    matchId: 'demo',
+    title: 'Final: India vs Australia',
+    teamA: 'India',
+    teamB: 'Australia',
+    status: 'live',
+    currentInnings: 1,
+    maxOvers: 5,
+    balls: [runOutBall],
+  });
+  const kohli = ctx.battingStats.find((b) => b.name === 'V. Kohli');
+  assert.equal(kohli?.dismissal, 'run out');
 });
 
 

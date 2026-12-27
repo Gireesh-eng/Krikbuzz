@@ -66,10 +66,10 @@ const STARTER_PROMPTS = [
 ];
 
 const FOLLOW_UPS = [
-  'List all past champions',
-  'Season Orange Cap',
-  'Season Purple Cap',
-  'Points table',
+  { label: 'Past champions', query: 'List all past champions' },
+  { label: 'Orange Cap', query: 'Who holds the Orange Cap this season?' },
+  { label: 'Purple Cap', query: 'Who holds the Purple Cap this season?' },
+  { label: 'Points table', query: 'Show current points table' },
 ];
 
 function scopeBadgeLabel(
@@ -641,7 +641,7 @@ export function AskAiView({
                 {item.structured ? (
                   <div className="mt-2.5">
                     {item.structured.headline && (
-                      <div className="font-display text-[15px] font-extrabold tracking-[-0.015em] text-[#0B3A27]">
+                      <div className="font-display text-[15px] font-extrabold tracking-[-0.015em] text-[#0B3A27] [text-wrap:balance]">
                         {item.structured.headline}
                       </div>
                     )}
@@ -697,7 +697,7 @@ export function AskAiView({
                     />
                     {scopeBadgeLabel(item.scope, item.snapshot, item.matchTitle)}
                   </span>
-                  {item.source && (
+                  {item.source && !item.answer.includes('does not contain a specific answer') && (
                     <span className="rounded-md bg-[#F4F4F6] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.04em] text-[#5F6672]">
                       {item.source === 'instant' ? 'Instant' : 'AI'}
                     </span>
@@ -728,13 +728,13 @@ export function AskAiView({
                   <div className="mt-3.5 flex flex-wrap items-center gap-1.5 border-t border-black/10 pt-3">
                     {FOLLOW_UPS.map((fp) => (
                       <button
-                        key={fp}
+                        key={fp.label}
                         type="button"
                         disabled={loading}
-                        onClick={() => onSubmitQuestion(fp, { fromChip: true })}
+                        onClick={() => onSubmitQuestion(fp.query, { fromChip: true })}
                         className="kb-chip min-h-[36px] px-3 py-1 text-[11px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E]"
                       >
-                        {fp}
+                        {fp.label}
                       </button>
                     ))}
                   </div>

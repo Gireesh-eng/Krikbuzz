@@ -153,7 +153,7 @@ export function PredictView({
           </div>
           {nextOpen ? (
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D5C3E]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#0D5C3E] animate-kb-live-dot" aria-hidden="true" />
+              <span className="h-2 w-2 rounded-full bg-[#10B981] animate-kb-live-dot" aria-hidden="true" />
               Inn {targetInnings}, Ov {activeOver} open
             </span>
           ) : (
