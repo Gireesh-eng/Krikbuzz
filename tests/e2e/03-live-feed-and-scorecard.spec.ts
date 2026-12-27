@@ -39,7 +39,7 @@ test.describe('Live Feed, Scorecard, Win Probability, and Playing 11', () => {
     errors.assertClean();
   });
 
-  test('scorecard renders compact Win Probability strip beneath innings selector', async ({
+  test('scorecard renders Over-by-Over Runs Manhattan chart beneath innings selector', async ({
     page,
   }) => {
     const errors = attachErrorCollector(page);
@@ -49,14 +49,13 @@ test.describe('Live Feed, Scorecard, Win Probability, and Playing 11', () => {
     const inningsTabs = page.getByRole('tablist', { name: 'Innings selector' });
     await expect(inningsTabs).toBeVisible();
 
-    const winProb = page.getByRole('region', { name: 'Live win probability' });
-    await expect(winProb).toBeVisible();
-    await expect(winProb).toContainText(/Win probability/i);
+    const chart = page.getByRole('region', { name: 'Over-by-over run comparison' });
+    await expect(chart).toBeVisible();
+    await expect(chart).toContainText(/Over-by-Over Runs/i);
 
-    // Compact strip must stay sleek rather than an awkward tall card
-    const winProbBox = await winProb.boundingBox();
-    expect(winProbBox).not.toBeNull();
-    expect(winProbBox!.height, 'Win probability strip should stay compact').toBeLessThan(110);
+    const chartBox = await chart.boundingBox();
+    expect(chartBox).not.toBeNull();
+    expect(chartBox!.height, 'Over-by-Over Runs chart should stay sleek').toBeLessThan(240);
 
     // Batting, Bowling, Fall of Wickets, and Over-by-Over sections exist
     await expect(page.getByRole('heading', { name: /Batting/i })).toBeVisible();

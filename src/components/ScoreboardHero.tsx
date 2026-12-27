@@ -349,14 +349,14 @@ export function ScoreboardHero({
                   </span>
                 </div>
 
-                {/* Clean metric chips — separators stay inside each item so wrapping never leaves an orphaned dot */}
-                <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#C7D4CD]">
+                {/* Clean metric chips — separators hide on narrow screens so wrapped lines never show leading or trailing dots */}
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#C7D4CD]">
                   <span className="font-mono tabular-nums">
                     CRR <strong className="font-bold text-white">{scoreboard.runRate.toFixed(2)}</strong>
                   </span>
                   {scoreboard.target !== null && (
-                    <span className="inline-flex items-center gap-2.5 font-mono tabular-nums">
-                      <span className="text-white/25" aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-3 font-mono tabular-nums">
+                      <span className="hidden text-white/25 sm:inline" aria-hidden="true">·</span>
                       <span>
                         Target <strong className="font-bold text-white">{scoreboard.target}</strong>
                       </span>
@@ -365,9 +365,9 @@ export function ScoreboardHero({
                   {scoreboard.requiredRunRate !== null && context?.status !== 'completed' && (
                     <span
                       title="Required Run Rate (runs per over)"
-                      className="inline-flex items-center gap-2.5 font-mono tabular-nums"
+                      className="inline-flex items-center gap-3 font-mono tabular-nums"
                     >
-                      <span className="text-white/25" aria-hidden="true">·</span>
+                      <span className="hidden text-white/25 sm:inline" aria-hidden="true">·</span>
                       <span>
                         RRR{' '}
                         <strong className="font-bold text-[#FCD34D]">
@@ -379,9 +379,9 @@ export function ScoreboardHero({
                   {projectedScore !== null && context?.status !== 'completed' && (
                     <span
                       title="Projected total at the current run rate"
-                      className="inline-flex items-center gap-2.5 font-mono tabular-nums"
+                      className="inline-flex items-center gap-3 font-mono tabular-nums"
                     >
-                      <span className="text-white/25" aria-hidden="true">·</span>
+                      <span className="hidden text-white/25 sm:inline" aria-hidden="true">·</span>
                       <span>
                         Proj <strong className="font-bold text-white">{projectedScore}</strong>
                       </span>
@@ -390,9 +390,9 @@ export function ScoreboardHero({
                   {partnership !== null && partnership.balls > 0 && (
                     <span
                       title={`Current partnership for wicket ${partnership.wicketNumber}`}
-                      className="inline-flex items-center gap-2.5 font-mono tabular-nums"
+                      className="inline-flex items-center gap-3 font-mono tabular-nums"
                     >
-                      <span className="text-white/25" aria-hidden="true">·</span>
+                      <span className="hidden text-white/25 sm:inline" aria-hidden="true">·</span>
                       <span>
                         P&apos;ship{' '}
                         <strong className="font-bold text-[#74E0A8]">
