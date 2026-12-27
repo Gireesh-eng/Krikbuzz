@@ -254,9 +254,9 @@ export function PredictView({
                   }`}
                 >
                   <div className="flex items-start justify-between gap-1.5">
-                    <span className="font-mono text-lg font-extrabold tracking-tight tabular-nums text-[#1C1C1C] sm:text-2xl">
+                    <span className="font-mono text-lg font-extrabold leading-tight tracking-tight tabular-nums text-[#1C1C1C] sm:text-2xl">
                       {b.label}
-                      <span className="ml-0.5 hidden font-sans text-xs font-semibold text-[#696969] sm:inline">
+                      <span className="block font-sans text-[10px] font-semibold text-[#696969] sm:ml-1 sm:inline sm:text-xs">
                         runs
                       </span>
                     </span>
@@ -329,7 +329,10 @@ export function PredictView({
         {leaderboard.length === 0 ? (
           <div className="px-5 py-6 text-center text-xs text-[#696969]">
             <p className="font-semibold text-[#1C1C1C]">No predictions scored yet</p>
-            <p className="mt-1">Standings update automatically right after the next over finishes.</p>
+            <p className="mt-1">
+              Standings update automatically right after the next over finishes.
+              {!user ? ' Lock a pick to join.' : ''}
+            </p>
             <div className="mt-3 flex items-center justify-center gap-2 text-[11px]">
               <span className="rounded-md bg-[#EFF8F3] px-2 py-1 font-bold text-[#0D5C3E]">Exact +10</span>
               <span className="rounded-md bg-[#FFFBEB] px-2 py-1 font-bold text-[#9A5B00]">Adjacent +3</span>

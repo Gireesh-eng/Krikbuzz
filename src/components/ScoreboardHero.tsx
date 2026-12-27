@@ -480,10 +480,10 @@ export function ScoreboardHero({
             Recent
           </span>
           <div className="relative min-w-0 flex-1">
-            {(recentScrolledLeft || currentInnBalls.length > 18) && (
+            {recentScrolledLeft && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-0 z-10 w-6 bg-gradient-to-r from-[#0C2119] to-transparent"
+                className="pointer-events-none absolute inset-y-0 left-0 z-10 w-4 bg-gradient-to-r from-[#0C2119] to-transparent"
               />
             )}
             <div

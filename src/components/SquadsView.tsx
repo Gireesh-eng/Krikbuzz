@@ -237,7 +237,9 @@ export function SquadsView({
                   )}
                   {!hasBatted && !hasBowled && (
                     <span className="text-[11px] font-medium text-[#5F6672]">
-                      {context?.status === 'completed' || (activeTeam === teamA && (context?.scoreboard.innings ?? 1) === 2)
+                      {context?.status === 'completed' ||
+                      (activeTeam === teamA &&
+                        (context?.status === 'innings_break' || (context?.scoreboard.innings ?? 1) === 2))
                         ? 'Did not bat'
                         : 'Yet to bat'}
                     </span>

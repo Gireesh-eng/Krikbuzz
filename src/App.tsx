@@ -952,8 +952,11 @@ export default function App() {
     !isDesktop &&
     (activeTab === 'chat' ||
       activeTab === 'ask' ||
+      activeTab === 'predict' ||
       (activeTab === 'scorecard' &&
-        (scorecardSection === 'squads' || scorecardSection === 'tournament')));
+        (scorecardSection === 'squads' ||
+          scorecardSection === 'stats' ||
+          scorecardSection === 'tournament')));
   const drawerMatchSummary = effectiveContext?.scoreboard
     ? `${effectiveContext.scoreboard.battingTeam} ${effectiveContext.scoreboard.runs}/${effectiveContext.scoreboard.wickets} (${effectiveContext.scoreboard.overs})${
         effectiveContext.status !== 'completed' &&

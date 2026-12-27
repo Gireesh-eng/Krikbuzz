@@ -579,19 +579,13 @@ export function recordFixtureResult(
   const sf1Done = fixtures.find((f) => f.id === `s${state.season}-sf1`);
   const sf2Done = fixtures.find((f) => f.id === `s${state.season}-sf2`);
   const finalFix = fixtures.find((f) => f.id === `s${state.season}-fn`);
-  if (
-    finalFix &&
-    !finalFix.teamA &&
-    !finalFix.teamB &&
-    sf1Done?.status === 'completed' &&
-    sf2Done?.status === 'completed' &&
-    sf1Done.result &&
-    sf2Done.result
-  ) {
-    const w1 = sf1Done.result.winner === 'Tie' ? sf1Done.result.teamA : sf1Done.result.winner;
-    const w2 = sf2Done.result.winner === 'Tie' ? sf2Done.result.teamA : sf2Done.result.winner;
-    finalFix.teamA = w1;
-    finalFix.teamB = w2;
+  if (finalFix) {
+    if (!finalFix.teamA && sf1Done?.status === 'completed' && sf1Done.result) {
+      finalFix.teamA = sf1Done.result.winner === 'Tie' ? sf1Done.result.teamA : sf1Done.result.winner;
+    }
+    if (!finalFix.teamB && sf2Done?.status === 'completed' && sf2Done.result) {
+      finalFix.teamB = sf2Done.result.winner === 'Tie' ? sf2Done.result.teamA : sf2Done.result.winner;
+    }
   }
 
   let stage: TournamentStage = state.stage;

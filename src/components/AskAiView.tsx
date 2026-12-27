@@ -80,7 +80,7 @@ function scopeBadgeLabel(
   if (scope === 'clarify') return 'Needs clarification';
   if (scope === 'tournament') return 'Tournament history';
   if (scope === 'season') return 'Season stats';
-  const parts = ['Live scorecard'];
+  const parts = ['Live'];
   if (matchTitle) parts.push(matchTitle);
   if (snapshot) parts.push(snapshot);
   return parts.join(', ');
@@ -645,14 +645,14 @@ export function AskAiView({
                         {item.structured.headline}
                       </div>
                     )}
+                    {item.structured.body && (
+                      <p className="mt-1 text-[13px] leading-relaxed text-[#2A2D32]">
+                        {item.structured.body}
+                      </p>
+                    )}
                     {item.structured.subtitle && (
                       <p className="mt-0.5 text-xs font-medium text-[#5E636E]">
                         {item.structured.subtitle}
-                      </p>
-                    )}
-                    {item.structured.body && (
-                      <p className="mt-1.5 text-[13px] leading-relaxed text-[#2A2D32]">
-                        {item.structured.body}
                       </p>
                     )}
                     {item.structured.stats && item.structured.stats.length > 0 && (

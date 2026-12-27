@@ -493,7 +493,7 @@ export function StatsView({
                 </div>
               </div>
 
-              <div className="mt-3.5 grid grid-cols-4 gap-1.5 border-t border-black/10 pt-3 text-center font-mono">
+              <div className="mt-3.5 grid grid-cols-5 gap-1.5 border-t border-black/10 pt-3 text-center font-mono">
                 <div>
                   <div className="text-[10px] text-[#5F6672]">M</div>
                   <div className="text-xs font-bold tabular-nums text-[#1A1D21]">
@@ -516,6 +516,12 @@ export function StatsView({
                   <div className="text-[10px] text-[#5F6672]">O</div>
                   <div className="text-xs font-bold tabular-nums text-[#1A1D21]">
                     {summary.purpleCap.overs}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-[#5F6672]">R</div>
+                  <div className="text-xs font-bold tabular-nums text-[#1A1D21]">
+                    {summary.purpleCap.runsConceded}
                   </div>
                 </div>
               </div>
