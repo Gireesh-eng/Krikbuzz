@@ -625,10 +625,10 @@ export function StatsView({
                     <td className={`px-2 py-2.5 text-right font-mono text-xs tabular-nums ${batSort === 'sr' ? 'font-extrabold text-[#0D5C3E]' : 'text-[#3F4550]'}`}>
                       {batter.strikeRate.toFixed(1)}
                     </td>
-                    <td className={`px-2 py-2.5 text-right font-mono text-xs tabular-nums ${batSort === 'fours' ? 'font-extrabold text-[#9A5B00]' : 'text-[#9A5B00]'}`}>
+                    <td className={`px-2 py-2.5 text-right font-mono text-xs tabular-nums ${batSort === 'fours' ? 'font-extrabold text-[#9A5B00]' : 'text-[#3F4550]'}`}>
                       {batter.fours}
                     </td>
-                    <td className={`px-4 py-2.5 text-right font-mono text-xs tabular-nums sm:px-5 ${batSort === 'sixes' ? 'font-extrabold text-[#1D4ED8]' : 'text-[#1D4ED8]'}`}>
+                    <td className={`px-4 py-2.5 text-right font-mono text-xs tabular-nums sm:px-5 ${batSort === 'sixes' ? 'font-extrabold text-[#1D4ED8]' : 'text-[#3F4550]'}`}>
                       {batter.sixes}
                     </td>
                   </tr>

@@ -582,6 +582,7 @@ export function buildDeterministicCommentary(ball: {
     sb.runsNeeded !== null &&
     sb.runsNeeded > 0 &&
     sb.ballsRemaining !== null &&
+    sb.ballsRemaining > 0 &&
     sb.ballsRemaining <= 12;
 
   const seqNum = ball.seq ?? (ball.innings ?? 1) * 100 + ball.over * 10 + ball.ballInOver;
@@ -829,7 +830,7 @@ export function buildDeterministicCommentary(ball: {
   } else if (isFirstBallOfInnings && !ball.isWicket) {
     suffix = ` Away we go!`;
   } else if (isTightChase && sb && !ball.isWicket && sb.runsNeeded !== null && sb.ballsRemaining !== null) {
-    suffix = ` ${sb.runsNeeded} needed from ${sb.ballsRemaining}.`;
+    suffix = ` ${sb.runsNeeded} needed from ${sb.ballsRemaining} ball${sb.ballsRemaining === 1 ? '' : 's'}.`;
   } else if (isFinalOver && !isChase && ball.runsBatter >= 4 && ball.ballInOver >= 4) {
     suffix = ` Strong finish to the innings!`;
   }

@@ -185,7 +185,7 @@ export function SquadsView({
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="truncate text-[13px] font-bold text-[#1C1C1C]">
                         {player.name}
-                        {isStriker && <span className="ml-0.5 text-[#0D5C3E]">*</span>}
+                        {isStriker && <span className="text-[#0D5C3E]">*</span>}
                       </span>
                       {player.isCaptain && (
                         <span className="rounded bg-[#0B1F17] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#74E0A8]">
@@ -236,7 +236,11 @@ export function SquadsView({
                     </div>
                   )}
                   {!hasBatted && !hasBowled && (
-                    <span className="text-[11px] font-medium text-[#5F6672]">Yet to bat</span>
+                    <span className="text-[11px] font-medium text-[#5F6672]">
+                      {context?.status === 'completed' || (activeTeam === teamA && (context?.scoreboard.innings ?? 1) === 2)
+                        ? 'Did not bat'
+                        : 'Yet to bat'}
+                    </span>
                   )}
                 </div>
               </li>

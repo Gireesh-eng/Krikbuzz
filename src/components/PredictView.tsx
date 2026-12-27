@@ -175,7 +175,7 @@ export function PredictView({
                 </strong>
               </span>
               <span className="font-mono tabular-nums text-[#1A1D21]">
-                Over {liveOverNum}: {ballsInActiveOver}/6 bowled
+                Ov {liveOverNum}: {ballsInActiveOver}/6 bowled
               </span>
             </div>
             <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#E6E8ED]">
@@ -208,7 +208,7 @@ export function PredictView({
                   type="button"
                   disabled={locked}
                   onClick={() => setSelectedOver(ov)}
-                  className={`inline-flex min-h-[42px] min-w-0 items-center justify-center gap-1 rounded-[9px] px-1 font-mono text-[11px] font-bold tabular-nums transition-colors whitespace-nowrap sm:text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] ${
+                  className={`inline-flex min-h-[40px] min-w-0 items-center justify-center gap-1 rounded-[9px] px-1 font-mono text-[11px] font-bold tabular-nums transition-colors whitespace-nowrap sm:text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] ${
                     isSelected && !locked
                       ? 'bg-[#1A1D21] text-white shadow-[0_2px_8px_rgba(16,24,32,0.2)]'
                       : locked
@@ -216,25 +216,26 @@ export function PredictView({
                       : 'text-[#3F4550] hover:bg-white'
                   }`}
                 >
-                  {locked && <LockSimple size={11} weight="bold" className="shrink-0" />}
-                  <span>Ov {ov}</span>
-                  {hasPick && (
+                  {hasPick ? (
                     <CheckCircle
-                      size={12}
+                      size={11}
                       weight="fill"
                       className={`shrink-0 ${isSelected && !locked ? 'text-[#74E0A8]' : 'text-[#0D5C3E]'}`}
                     />
-                  )}
+                  ) : locked ? (
+                    <LockSimple size={11} weight="bold" className="shrink-0" />
+                  ) : null}
+                  <span>Ov {ov}</span>
                 </button>
               );
             })}
           </div>
 
-          {/* Tactile outcome option cards */}
+          {/* Tactile outcome option cards (3-col on mobile too so all options + CTA fit above the fold) */}
           <div
             role="radiogroup"
             aria-label="Run outcome buckets"
-            className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3"
+            className="mt-3.5 grid grid-cols-3 gap-2 sm:mt-4 sm:gap-2.5"
           >
             {BUCKETS.map((b) => {
               const active = selectedBucket === b.value;
@@ -246,26 +247,31 @@ export function PredictView({
                   aria-checked={active}
                   onClick={() => setSelectedBucket(b.value)}
                   disabled={lockState.locked || alreadyPredicted}
-                  className={`group flex flex-col justify-between rounded-xl border p-4 text-left transition-[background-color,border-color,transform] active:scale-[0.985] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] ${
+                  className={`group flex flex-col justify-between rounded-xl border p-2.5 text-left transition-[background-color,border-color,transform] active:scale-[0.985] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D5C3E] sm:p-4 ${
                     active
                       ? 'border-[#0D5C3E] bg-[#EAF4EF] shadow-[0_4px_14px_-6px_rgba(13,92,62,0.28)]'
                       : 'border-black/14 bg-white hover:border-black/30'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="font-mono text-2xl font-extrabold tracking-tight tabular-nums text-[#1C1C1C]">
+                  <div className="flex items-start justify-between gap-1.5">
+                    <span className="font-mono text-lg font-extrabold tracking-tight tabular-nums text-[#1C1C1C] sm:text-2xl">
                       {b.label}
-                      <span className="ml-1 font-sans text-xs font-semibold text-[#696969]">runs</span>
+                      <span className="ml-0.5 hidden font-sans text-xs font-semibold text-[#696969] sm:inline">
+                        runs
+                      </span>
                     </span>
-                    <CheckCircle
-                      size={20}
-                      weight={active ? 'fill' : 'regular'}
-                      className={active ? 'text-[#0D5C3E]' : 'text-[#D2D4DC] group-hover:text-[#A0A4AE]'}
-                    />
+                    <span
+                      aria-hidden="true"
+                      className={`mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 transition-colors sm:h-[18px] sm:w-[18px] ${
+                        active ? 'border-[#0D5C3E] bg-[#0D5C3E]' : 'border-[#CBD0DA] bg-white'
+                      }`}
+                    >
+                      {active && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
+                    </span>
                   </div>
-                  <div className="mt-3">
-                    <div className="text-xs font-bold text-[#1C1C1C]">{b.tag}</div>
-                    <div className="mt-0.5 text-[11px] text-[#696969]">{b.hint}</div>
+                  <div className="mt-2 sm:mt-3">
+                    <div className="text-[11px] font-bold text-[#1C1C1C] sm:text-xs">{b.tag}</div>
+                    <div className="mt-0.5 hidden text-[11px] text-[#696969] sm:block">{b.hint}</div>
                   </div>
                 </button>
               );
@@ -322,7 +328,7 @@ export function PredictView({
 
         {leaderboard.length === 0 ? (
           <div className="px-5 py-6 text-center text-xs text-[#696969]">
-            <p className="font-semibold text-[#1C1C1C]">No scored overs yet</p>
+            <p className="font-semibold text-[#1C1C1C]">No predictions scored yet</p>
             <p className="mt-1">Standings update automatically right after the next over finishes.</p>
             <div className="mt-3 flex items-center justify-center gap-2 text-[11px]">
               <span className="rounded-md bg-[#EFF8F3] px-2 py-1 font-bold text-[#0D5C3E]">Exact +10</span>

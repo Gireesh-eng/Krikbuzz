@@ -214,8 +214,8 @@ export function TournamentView({ tournament, liveTeams = [] }: TournamentViewPro
           </span>
         </div>
 
-        <ol className="mt-3 grid grid-cols-3 gap-2" aria-label="Tournament stages">
-          {stageSteps.map((stage) => {
+        <ol className="mt-3 flex items-center gap-1.5" aria-label="Tournament stages">
+          {stageSteps.map((stage, sIdx) => {
             const isDone = stage.state === 'done';
             const isLive = stage.state === 'live';
             const shortLabel =
@@ -223,22 +223,32 @@ export function TournamentView({ tournament, liveTeams = [] }: TournamentViewPro
             return (
               <li
                 key={stage.key}
-                className={`flex min-w-0 items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-center sm:px-3 ${
-                  isLive
-                    ? 'border-[#0D5C3E] bg-[#0B1F17] text-white'
-                    : isDone
-                    ? 'border-[#BBF7D0] bg-[#EFF8F3] text-[#0D5C3E]'
-                    : 'border-black/10 bg-[#F8F8FA] text-[#696969]'
-                }`}
+                className={`flex min-w-0 items-center ${sIdx < stageSteps.length - 1 ? 'flex-1' : 'shrink-0'}`}
               >
-                {isDone && <CheckCircle size={12} weight="fill" aria-hidden="true" />}
-                {isLive && (
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E23744] animate-kb-live-dot" aria-hidden="true" />
+                <div
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold sm:px-3 sm:text-xs ${
+                    isLive
+                      ? 'bg-[#0B1F17] text-white'
+                      : isDone
+                      ? 'bg-[#EFF8F3] text-[#0D5C3E]'
+                      : 'bg-[#F4F4F6] text-[#696969]'
+                  }`}
+                >
+                  {isDone && <CheckCircle size={12} weight="fill" aria-hidden="true" />}
+                  {isLive && (
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-[#E23744] animate-kb-live-dot" aria-hidden="true" />
+                  )}
+                  <span className="whitespace-nowrap">
+                    <span className="sm:hidden">{shortLabel}</span>
+                    <span className="hidden sm:inline">{stage.label}</span>
+                  </span>
+                </div>
+                {sIdx < stageSteps.length - 1 && (
+                  <span
+                    aria-hidden="true"
+                    className={`mx-2 h-0.5 flex-1 rounded-full ${isDone ? 'bg-[#0D5C3E]/40' : 'bg-black/10'}`}
+                  />
                 )}
-                <span className="whitespace-nowrap text-[11px] font-extrabold sm:text-xs">
-                  <span className="sm:hidden">{shortLabel}</span>
-                  <span className="hidden sm:inline">{stage.label}</span>
-                </span>
               </li>
             );
           })}
@@ -289,19 +299,31 @@ export function TournamentView({ tournament, liveTeams = [] }: TournamentViewPro
                     </span>
                   )}
                 </div>
-                <div className="mt-1.5 space-y-1 text-xs font-extrabold text-[#1C1C1C]">
-                  <div className="flex items-center justify-between gap-2">
+                <div className="mt-1.5 space-y-1 text-xs">
+                  <div
+                    className={`flex items-center justify-between gap-2 ${
+                      sf1.result && sf1.result.winner !== sf1.teamA
+                        ? 'font-medium text-[#5F6672]'
+                        : 'font-extrabold text-[#1C1C1C]'
+                    }`}
+                  >
                     <span>{sf1.teamA ?? sf1.placeholderA}</span>
                     {sf1.result && (
-                      <span className="font-mono text-[11px] font-semibold text-[#5E636E]">
+                      <span className="font-mono text-[11px] font-semibold tabular-nums">
                         {sf1.result.teamARuns}/{sf1.result.teamAWickets}
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center justify-between gap-2">
+                  <div
+                    className={`flex items-center justify-between gap-2 ${
+                      sf1.result && sf1.result.winner !== sf1.teamB
+                        ? 'font-medium text-[#5F6672]'
+                        : 'font-extrabold text-[#1C1C1C]'
+                    }`}
+                  >
                     <span>{sf1.teamB ?? sf1.placeholderB}</span>
                     {sf1.result && (
-                      <span className="font-mono text-[11px] font-semibold text-[#5E636E]">
+                      <span className="font-mono text-[11px] font-semibold tabular-nums">
                         {sf1.result.teamBRuns}/{sf1.result.teamBWickets}
                       </span>
                     )}
@@ -341,19 +363,31 @@ export function TournamentView({ tournament, liveTeams = [] }: TournamentViewPro
                     </span>
                   )}
                 </div>
-                <div className="mt-1.5 space-y-1 text-xs font-extrabold text-[#1C1C1C]">
-                  <div className="flex items-center justify-between gap-2">
+                <div className="mt-1.5 space-y-1 text-xs">
+                  <div
+                    className={`flex items-center justify-between gap-2 ${
+                      sf2.result && sf2.result.winner !== sf2.teamA
+                        ? 'font-medium text-[#5F6672]'
+                        : 'font-extrabold text-[#1C1C1C]'
+                    }`}
+                  >
                     <span>{sf2.teamA ?? sf2.placeholderA}</span>
                     {sf2.result && (
-                      <span className="font-mono text-[11px] font-semibold text-[#5E636E]">
+                      <span className="font-mono text-[11px] font-semibold tabular-nums">
                         {sf2.result.teamARuns}/{sf2.result.teamAWickets}
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center justify-between gap-2">
+                  <div
+                    className={`flex items-center justify-between gap-2 ${
+                      sf2.result && sf2.result.winner !== sf2.teamB
+                        ? 'font-medium text-[#5F6672]'
+                        : 'font-extrabold text-[#1C1C1C]'
+                    }`}
+                  >
                     <span>{sf2.teamB ?? sf2.placeholderB}</span>
                     {sf2.result && (
-                      <span className="font-mono text-[11px] font-semibold text-[#5E636E]">
+                      <span className="font-mono text-[11px] font-semibold tabular-nums">
                         {sf2.result.teamBRuns}/{sf2.result.teamBWickets}
                       </span>
                     )}

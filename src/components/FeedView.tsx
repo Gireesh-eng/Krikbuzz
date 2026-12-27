@@ -106,7 +106,8 @@ export function FeedView({ balls, inningsSummaries, loading, rightHeaderSlot }: 
                       {summary.highlights[0]}
                     </span>
                     <span className="shrink-0 text-[11px] font-semibold text-[#2E5742] sm:hidden">
-                      3 highlights
+                      {summary.highlights.length}{' '}
+                      {summary.highlights.length === 1 ? 'highlight' : 'highlights'}
                     </span>
                   </>
                 )}

@@ -165,7 +165,7 @@ function StructuredSectionView({ section }: { section: AskStructuredSection }) {
                           <div>{cell}</div>
                           {hasMobileResult && isHighlight && row[3] && (
                             <div className="mt-0.5 text-[10px] font-normal text-[#5F6672] sm:hidden">
-                              {row[3].replace(/^.+\s+won\s+by\s+/i, 'won by ')}
+                              {row[3].replace(/^.+\s+won\s+(by\s+|Super\s+Over)/i, 'won $1')}
                             </div>
                           )}
                         </td>
@@ -650,12 +650,21 @@ export function AskAiView({
                         {item.structured.subtitle}
                       </p>
                     )}
+                    {item.structured.body && (
+                      <p className="mt-1.5 text-[13px] leading-relaxed text-[#2A2D32]">
+                        {item.structured.body}
+                      </p>
+                    )}
                     {item.structured.stats && item.structured.stats.length > 0 && (
-                      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      <div
+                        className={`mt-3 grid grid-cols-2 gap-2 ${
+                          item.structured.stats.length === 6 ? 'sm:grid-cols-3 lg:grid-cols-6' : 'sm:grid-cols-3'
+                        }`}
+                      >
                         {item.structured.stats.map((stat) => (
                           <div
                             key={`${stat.label}-${stat.value}`}
-                            className={`rounded-xl border px-3 py-2 ${statAccentClasses(stat.accent)}`}
+                            className={`rounded-xl border px-3 py-2 last:odd:col-span-2 sm:last:odd:col-span-1 ${statAccentClasses(stat.accent)}`}
                           >
                             <div className="truncate text-[10px] font-bold uppercase tracking-[0.04em] opacity-80">
                               {stat.label}
@@ -675,7 +684,7 @@ export function AskAiView({
                   <PlainTextAnswer text={item.answer} />
                 )}
 
-                <div className="mt-2.5 flex flex-wrap items-center gap-3">
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
                   <span
                     className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${
                       item.scope === 'clarify'

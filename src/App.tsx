@@ -948,7 +948,12 @@ export default function App() {
     : null;
 
   const showDesktopLiveRail = isDesktop && (activeTab === 'feed' || activeTab === 'chat') && liveRailOpen;
-  const compactMobileChatMode = !isDesktop && (activeTab === 'chat' || activeTab === 'ask');
+  const compactMobileChatMode =
+    !isDesktop &&
+    (activeTab === 'chat' ||
+      activeTab === 'ask' ||
+      (activeTab === 'scorecard' &&
+        (scorecardSection === 'squads' || scorecardSection === 'tournament')));
   const drawerMatchSummary = effectiveContext?.scoreboard
     ? `${effectiveContext.scoreboard.battingTeam} ${effectiveContext.scoreboard.runs}/${effectiveContext.scoreboard.wickets} (${effectiveContext.scoreboard.overs})${
         effectiveContext.status !== 'completed' &&

@@ -307,7 +307,21 @@ test('buildDeterministicCommentary handles wicket types, tight chases, winning h
       ballsRemaining: 3,
     },
   });
-  assert.match(chaseTension, /7 needed from 3\./);
+  assert.match(chaseTension, /7 needed from 3 balls\./);
+
+  const chaseOver = buildDeterministicCommentary({
+    ...input,
+    runsBatter: 1,
+    totalRuns: 1,
+    batterRunsAfter: 19,
+    scoreboard: {
+      ...input.scoreboard,
+      runs: 48,
+      runsNeeded: 7,
+      ballsRemaining: 0,
+    },
+  });
+  assert.doesNotMatch(chaseOver, /needed from 0/i);
 
   const bowled = buildDeterministicCommentary({
     seq: 8,

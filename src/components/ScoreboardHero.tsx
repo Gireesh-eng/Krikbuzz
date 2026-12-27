@@ -137,7 +137,7 @@ export function ScoreboardHero({
       ? { label: 'SYNC', bg: 'bg-[#F59E0B] text-[#1C1C1C]', dot: false }
       : { label: 'OFFLINE', bg: 'bg-white/15 text-white', dot: false }
     : matchCompleted
-    ? { label: 'FINAL', bg: 'bg-white/18 text-white', dot: false }
+    ? { label: 'RESULT', bg: 'bg-white/18 text-white', dot: false }
     : matchBreak
     ? { label: 'BREAK', bg: 'bg-[#F59E0B] text-[#1C1C1C]', dot: false }
     : { label: 'LIVE', bg: 'bg-[#E23744] text-white', dot: true };
@@ -494,7 +494,10 @@ export function ScoreboardHero({
               {currentInnBalls.length === 0 ? (
                 <span className="text-xs text-[#A8BBB1]">Waiting for first delivery...</span>
               ) : (
-                currentInnBalls.slice(-18).map((ball, idx, arr) => {
+                (() => {
+                  const latestOver = currentInnBalls[currentInnBalls.length - 1].over;
+                  const visibleBalls = currentInnBalls.filter((b) => b.over >= Math.max(1, latestOver - 2));
+                  return visibleBalls.map((ball, idx, arr) => {
                   const isLatest = idx === arr.length - 1;
                   const prev = idx > 0 ? arr[idx - 1] : null;
                   const isNewOver = prev !== null && prev.over !== ball.over;
@@ -517,7 +520,8 @@ export function ScoreboardHero({
                       </span>
                     </React.Fragment>
                   );
-                })
+                  });
+                })()
               )}
             </div>
           </div>

@@ -42,6 +42,7 @@ export type AskStructuredSection =
 export interface AskStructuredContent {
   headline?: string;
   subtitle?: string;
+  body?: string;
   stats?: AskStatItem[];
   sections?: AskStructuredSection[];
 }
@@ -516,6 +517,9 @@ export function answerQuestionDeterministically(params: {
           ? `Doing great! ${context.teamA} vs ${context.teamB} is ${context.status === 'completed' ? 'final' : 'live'}`
           : `Hey! ${context.teamA} vs ${context.teamB} is ${context.status === 'completed' ? 'final' : 'live'}`,
         subtitle: liveSnapshotLine,
+        body: asksHowAreYou
+          ? "Loving the action! Thanks for asking. Here is where the match stands right now."
+          : 'Welcome to Krikbuzz Live. Tap any quick question below or ask me anything about the match.',
         stats: [
           { label: sb.battingTeam, value: `${sb.runs}/${sb.wickets} (${sb.overs})`, accent: 'green' },
           ...(sb.runsNeeded !== null && sb.runsNeeded > 0 && sb.ballsRemaining !== null && context.status !== 'completed'
@@ -612,7 +616,10 @@ export function answerQuestionDeterministically(params: {
       clarifyingOptions: liveQuickChips,
       structured: {
         headline: `${stageShort}: ${sb.battingTeam} ${sb.runs}/${sb.wickets} (${sb.overs})`,
-        subtitle: isPredictionAsk ? `No guessing, just the live numbers: ${liveSnapshotLine}` : liveSnapshotLine,
+        subtitle: isPredictionAsk ? liveSnapshotLine : undefined,
+        body: isPredictionAsk
+          ? 'No crystal ball here, only the live numbers right now.'
+          : liveSnapshotLine,
         stats: [
           { label: 'CRR', value: sb.runRate.toFixed(2), accent: 'green' },
           ...(sb.runsNeeded !== null && sb.runsNeeded > 0 && sb.ballsRemaining !== null && context.status !== 'completed'
@@ -1477,25 +1484,39 @@ export function answerQuestionDeterministically(params: {
       };
     }
     if (/\b(best economy|lowest economy|most economical)\b/.test(q)) {
-      const top = compact.currentSeasonLeaders.topBowlers
-        .filter((b) => b.economy !== null)
-        .sort((a, b) => (a.economy ?? 99) - (b.economy ?? 99))[0];
+      const leaders = computeTournamentLeaders({
+        tournament: tournament!,
+        liveBalls,
+        liveTeamA: context.teamA,
+        liveTeamB: context.teamB,
+        scope: 'season',
+      });
+      const top = [...leaders.bowlers]
+        .filter((b) => b.legalBalls >= 6 && b.economy !== null)
+        .sort((a, b) => (a.economy ?? 99) - (b.economy ?? 99) || b.wickets - a.wickets)[0];
       return {
         answer: top
-          ? `${top.name} (${top.team}) has the best economy in Season ${compact.currentSeason} at ${top.economy?.toFixed(2)} (${top.wickets} ${top.wickets === 1 ? 'wicket' : 'wickets'}).`
-          : `No bowling economy data yet in Season ${compact.currentSeason}.`,
+          ? `${top.name} (${top.team}) has the best economy in Season ${compact.currentSeason} at ${top.economy?.toFixed(2)} (${top.overs} ov, ${top.wickets} ${top.wickets === 1 ? 'wicket' : 'wickets'}, min 1 ov).`
+          : `No bowler has bowled at least 1 over yet in Season ${compact.currentSeason}.`,
         grounded: true,
         scope: 'season',
       };
     }
     if (/\b(best strike rate|highest strike rate|highest sr)\b/.test(q)) {
-      const top = [...compact.currentSeasonLeaders.topBatters]
-        .filter((b) => b.runs > 0)
-        .sort((a, b) => b.strikeRate - a.strikeRate)[0];
+      const leaders = computeTournamentLeaders({
+        tournament: tournament!,
+        liveBalls,
+        liveTeamA: context.teamA,
+        liveTeamB: context.teamB,
+        scope: 'season',
+      });
+      const top = [...leaders.batters]
+        .filter((b) => b.ballsFaced >= 4)
+        .sort((a, b) => b.strikeRate - a.strikeRate || b.runs - a.runs)[0];
       return {
         answer: top
-          ? `${top.name} (${top.team}) has the best strike rate in Season ${compact.currentSeason} at ${top.strikeRate.toFixed(2)} (${top.runs} runs).`
-          : `No batting strike rate data yet in Season ${compact.currentSeason}.`,
+          ? `${top.name} (${top.team}) has the best strike rate in Season ${compact.currentSeason} at ${top.strikeRate.toFixed(1)} (${top.runs} off ${top.ballsFaced}b, min 4b).`
+          : `No batter has faced at least 4 balls yet in Season ${compact.currentSeason}.`,
         grounded: true,
         scope: 'season',
       };

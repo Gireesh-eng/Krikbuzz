@@ -348,19 +348,19 @@ class MatchSimulator {
       nextNonStriker = batter;
     }
 
+    const inningsEnded =
+      scoreboard.wickets >= 10 ||
+      scoreboard.legalBalls >= match.maxOvers * 6 ||
+      (target !== null && scoreboard.runs >= target);
+
     const overCompleted = outcome.isLegal && ballInOver === 6;
-    if (overCompleted) {
+    if (overCompleted && !inningsEnded) {
       const tmp = nextStriker;
       nextStriker = nextNonStriker;
       nextNonStriker = tmp;
       lastBowlerIdx = (lastBowlerIdx + 1) % bowlingOrder.length;
       nextBowler = bowlingOrder[lastBowlerIdx];
     }
-
-    const inningsEnded =
-      scoreboard.wickets >= 10 ||
-      scoreboard.legalBalls >= match.maxOvers * 6 ||
-      (target !== null && scoreboard.runs >= target);
 
     const updatedMatchPatch = {
       striker: nextStriker,
