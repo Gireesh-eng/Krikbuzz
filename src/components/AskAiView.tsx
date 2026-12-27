@@ -58,7 +58,8 @@ interface AskAiViewProps {
 
 const STARTER_PROMPTS = [
   { label: 'Past champions', query: 'List all past champions', icon: Trophy },
-  { label: 'Season Orange Cap', query: 'Who holds the Orange Cap this season?', icon: Lightning },
+  { label: 'Orange Cap', query: 'Who holds the Orange Cap this season?', icon: Lightning },
+  { label: 'Purple Cap', query: 'Who holds the Purple Cap this season?', icon: Sparkle },
   { label: 'Top scorer', query: 'Who is the top scorer?', icon: Gauge },
   { label: 'Best bowler', query: 'Who is the best bowler?', icon: Target },
   { label: 'Points table', query: 'Show current points table', icon: TrendDown },
@@ -148,7 +149,11 @@ function StructuredSectionView({ section }: { section: AskStructuredSection }) {
                         <td
                           key={cIdx}
                           className={`px-3 py-2 tabular-nums ${
-                            isLast ? 'text-right whitespace-nowrap' : 'whitespace-nowrap'
+                            isLast
+                              ? 'text-right whitespace-nowrap'
+                              : hasMobileResult && isHighlight
+                              ? 'sm:whitespace-nowrap'
+                              : 'whitespace-nowrap'
                           } ${isHiddenResult ? 'hidden sm:table-cell' : ''} ${
                             isHighlight
                               ? 'font-bold text-[#0D5C3E]'

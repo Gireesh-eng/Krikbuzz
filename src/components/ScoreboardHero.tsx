@@ -558,14 +558,14 @@ export function ScoreboardHero({
         {/* Compact Mobile Win Probability Bar (visible on narrow screens during 2nd innings chase) */}
         {winProb && context && (
           <div
-            className="mt-2 flex items-center gap-2 border-t border-white/15 pt-2 md:hidden"
+            className="mt-2.5 flex items-center gap-2.5 border-t border-white/15 pt-2.5 md:hidden"
             aria-label={`Win probability: ${context.teamA} ${winProb.teamAPct} percent, ${context.teamB} ${winProb.teamBPct} percent`}
           >
-            <span className="shrink-0 text-[10px] font-bold tabular-nums text-[#D2DDD7]">
+            <span className="shrink-0 text-[11px] font-bold tabular-nums text-[#E2ECE7]">
               {getTeamShort(context.teamA)} {winProb.teamAPct}%
             </span>
             <div
-              className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full"
+              className="h-2 min-w-0 flex-1 overflow-hidden rounded-full ring-1 ring-white/10"
               style={{ backgroundColor: getTeamAccent(context.teamB) }}
             >
               <div
@@ -576,7 +576,7 @@ export function ScoreboardHero({
                 }}
               />
             </div>
-            <span className="shrink-0 text-[10px] font-bold tabular-nums text-[#D2DDD7]">
+            <span className="shrink-0 text-[11px] font-bold tabular-nums text-[#E2ECE7]">
               {winProb.teamBPct}% {getTeamShort(context.teamB)}
             </span>
           </div>

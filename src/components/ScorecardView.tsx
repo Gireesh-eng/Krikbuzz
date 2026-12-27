@@ -293,12 +293,22 @@ export function ScorecardView({
           </div>
 
           <div
-            className="relative mt-3"
+            className="relative mt-3 pl-6"
             role="img"
             aria-label={`Over-by-over run comparison for ${context.teamA} and ${context.teamB}`}
           >
+            {/* Subtle Y-axis tick labels */}
+            <div
+              className="pointer-events-none absolute bottom-9 left-0 top-2 flex w-5 flex-col justify-between text-right text-[9px] font-semibold leading-none tabular-nums text-[#5F6672]"
+              aria-hidden="true"
+            >
+              <span>{maxOverRuns}</span>
+              <span>{Math.round(maxOverRuns / 2)}</span>
+              <span>0</span>
+            </div>
+
             {/* Shared horizontal gridlines & baseline */}
-            <div className="pointer-events-none absolute inset-x-0 bottom-9 top-2 flex flex-col justify-between">
+            <div className="pointer-events-none absolute inset-x-0 bottom-9 left-6 top-2 flex flex-col justify-between">
               <div className="border-t border-dashed border-black/10" />
               <div className="border-t border-dashed border-black/10" />
               <div className="border-t border-black/15" />
@@ -309,8 +319,8 @@ export function ScorecardView({
                 const ov = idx + 1;
                 const a = inn1Overs.get(ov);
                 const b = inn2Overs.get(ov);
-                const aPct = a ? Math.max(8, Math.round((a.runs / maxOverRuns) * 100)) : 0;
-                const bPct = b ? Math.max(8, Math.round((b.runs / maxOverRuns) * 100)) : 0;
+                const aPct = a && a.runs > 0 ? Math.max(6, Math.round((a.runs / maxOverRuns) * 100)) : 0;
+                const bPct = b && b.runs > 0 ? Math.max(6, Math.round((b.runs / maxOverRuns) * 100)) : 0;
                 const activeInnLegal = liveScoreboard.legalBalls;
                 const activeOverNum = Math.floor(activeInnLegal / 6) + 1;
                 const isInProgress =
@@ -323,34 +333,66 @@ export function ScorecardView({
                       <div className="flex h-full w-3.5 flex-col items-center justify-end sm:w-6">
                         {a && (
                           <>
-                            {a.wickets > 0 && (
-                              <span
-                                className="mb-1 h-2 w-2 shrink-0 rounded-full bg-[#E23744] ring-1 ring-white"
-                                title={`${a.wickets} wicket${a.wickets === 1 ? '' : 's'}`}
+                            {a.wickets > 0 &&
+                              (a.wickets > 1 ? (
+                                <span
+                                  className="mb-1 rounded-full bg-[#E23744] px-1 text-[8px] font-extrabold leading-[13px] text-white ring-1 ring-white"
+                                  title={`${a.wickets} wickets`}
+                                >
+                                  {a.wickets}W
+                                </span>
+                              ) : (
+                                <span
+                                  className="mb-1 h-2 w-2 shrink-0 rounded-full bg-[#E23744] ring-1 ring-white"
+                                  title="1 wicket"
+                                />
+                              ))}
+                            {a.runs > 0 ? (
+                              <div
+                                className="w-full rounded-t-[4px] transition-[height] duration-300"
+                                style={{ height: `${aPct}%`, backgroundColor: getTeamAccent(context.teamA) }}
+                                title={`${context.teamA} Over ${ov}: ${a.runs} runs`}
+                              />
+                            ) : (
+                              <div
+                                className="h-[2px] w-full rounded-full opacity-55"
+                                style={{ backgroundColor: getTeamAccent(context.teamA) }}
+                                title={`${context.teamA} Over ${ov}: 0 runs`}
                               />
                             )}
-                            <div
-                              className="w-full rounded-t-[4px] transition-[height] duration-300"
-                              style={{ height: `${aPct}%`, backgroundColor: getTeamAccent(context.teamA) }}
-                              title={`${context.teamA} Over ${ov}: ${a.runs} runs`}
-                            />
                           </>
                         )}
                       </div>
                       <div className="flex h-full w-3.5 flex-col items-center justify-end sm:w-6">
                         {b && (
                           <>
-                            {b.wickets > 0 && (
-                              <span
-                                className="mb-1 h-2 w-2 shrink-0 rounded-full bg-[#E23744] ring-1 ring-white"
-                                title={`${b.wickets} wicket${b.wickets === 1 ? '' : 's'}`}
+                            {b.wickets > 0 &&
+                              (b.wickets > 1 ? (
+                                <span
+                                  className="mb-1 rounded-full bg-[#E23744] px-1 text-[8px] font-extrabold leading-[13px] text-white ring-1 ring-white"
+                                  title={`${b.wickets} wickets`}
+                                >
+                                  {b.wickets}W
+                                </span>
+                              ) : (
+                                <span
+                                  className="mb-1 h-2 w-2 shrink-0 rounded-full bg-[#E23744] ring-1 ring-white"
+                                  title="1 wicket"
+                                />
+                              ))}
+                            {b.runs > 0 ? (
+                              <div
+                                className="w-full rounded-t-[4px] transition-[height] duration-300"
+                                style={{ height: `${bPct}%`, backgroundColor: getTeamAccent(context.teamB) }}
+                                title={`${context.teamB} Over ${ov}: ${b.runs} runs`}
+                              />
+                            ) : (
+                              <div
+                                className="h-[2px] w-full rounded-full opacity-55"
+                                style={{ backgroundColor: getTeamAccent(context.teamB) }}
+                                title={`${context.teamB} Over ${ov}: 0 runs`}
                               />
                             )}
-                            <div
-                              className="w-full rounded-t-[4px] transition-[height] duration-300"
-                              style={{ height: `${bPct}%`, backgroundColor: getTeamAccent(context.teamB) }}
-                              title={`${context.teamB} Over ${ov}: ${b.runs} runs`}
-                            />
                           </>
                         )}
                       </div>

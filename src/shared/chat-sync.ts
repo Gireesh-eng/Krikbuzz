@@ -154,7 +154,7 @@ export function mergeHydratedChatMessages(
     return a.order - b.order;
   });
 
-  // Collapse consecutive system dividers so only the latest transition divider remains between fan messages
+  // Collapse consecutive system dividers and strip any orphaned leading divider after slicing
   const collapsed: ChatMessage[] = [];
   for (const { msg } of unique) {
     const prev = collapsed[collapsed.length - 1];
@@ -164,5 +164,9 @@ export function mergeHydratedChatMessages(
       collapsed.push(msg);
     }
   }
-  return collapsed.slice(-MAX_CHAT_HISTORY);
+  const sliced = collapsed.slice(-MAX_CHAT_HISTORY);
+  while (sliced.length > 0 && sliced[0].kind === 'system') {
+    sliced.shift();
+  }
+  return sliced;
 }

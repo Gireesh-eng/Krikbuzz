@@ -262,75 +262,131 @@ export function TournamentView({ tournament, liveTeams = [] }: TournamentViewPro
         <GroupTable title="Group B Points Table" rows={tournament.groupBStandings} liveTeams={liveTeams} />
       </div>
 
-      {/* Knockout Bracket (connected SF1 / SF2 -> Final on sm+) */}
+      {/* Knockout Bracket (exact center-aligned SF1 / SF2 -> Final on sm+) */}
       <section className="kb-sheet p-4 sm:p-5">
         <h3 className="font-display text-sm font-extrabold text-[#1C1C1C]">Knockout Bracket</h3>
-        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_28px_1fr] sm:items-center sm:gap-0">
-          <div className="space-y-2.5">
-            {[sf1, sf2].filter(Boolean).map((fix) => {
-              if (!fix) return null;
-              return (
-                <div
-                  key={fix.id}
-                  className={`rounded-xl border p-3 ${
-                    fix.status === 'live'
-                      ? 'border-[#0D5C3E] bg-[#EFF8F3]'
-                      : 'border-black/12 bg-[#F8F8FA]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-[#696969]">
-                    <span>{fix.stageLabel}</span>
-                    {fix.status === 'live' && (
-                      <span className="rounded bg-[#E23744] px-1.5 py-0.5 text-[9px] text-white">
-                        Live
+        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_14px_14px_1fr] sm:gap-0">
+          {sf1 && (
+            <div className="sm:col-start-1 sm:row-start-1 sm:pb-1.5">
+              <div
+                className={`rounded-xl border p-3 ${
+                  sf1.status === 'live'
+                    ? 'border-[#0D5C3E] bg-[#EFF8F3]'
+                    : 'border-black/12 bg-[#F8F8FA]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-[#696969]">
+                  <span>{sf1.stageLabel}</span>
+                  {sf1.status === 'live' && (
+                    <span className="rounded bg-[#E23744] px-1.5 py-0.5 text-[9px] text-white">
+                      Live
+                    </span>
+                  )}
+                </div>
+                <div className="mt-1.5 space-y-1 text-xs font-extrabold text-[#1C1C1C]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>{sf1.teamA ?? sf1.placeholderA}</span>
+                    {sf1.result && (
+                      <span className="font-mono text-[11px] font-semibold text-[#5E636E]">
+                        {sf1.result.teamARuns}/{sf1.result.teamAWickets}
                       </span>
                     )}
                   </div>
-                  <div className="mt-1.5 space-y-1 text-xs font-extrabold text-[#1C1C1C]">
-                    <div className="flex items-center justify-between gap-2">
-                      <span>{fix.teamA ?? fix.placeholderA}</span>
-                      {fix.result && (
-                        <span className="font-mono text-[11px] font-semibold text-[#5E636E]">
-                          {fix.result.teamARuns}/{fix.result.teamAWickets}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span>{fix.teamB ?? fix.placeholderB}</span>
-                      {fix.result && (
-                        <span className="font-mono text-[11px] font-semibold text-[#5E636E]">
-                          {fix.result.teamBRuns}/{fix.result.teamBWickets}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="mt-1.5 text-[11px] font-medium text-[#0D5C3E]">
-                    {fix.result ? fix.result.summary : fix.venue}
+                  <div className="flex items-center justify-between gap-2">
+                    <span>{sf1.teamB ?? sf1.placeholderB}</span>
+                    {sf1.result && (
+                      <span className="font-mono text-[11px] font-semibold text-[#5E636E]">
+                        {sf1.result.teamBRuns}/{sf1.result.teamBWickets}
+                      </span>
+                    )}
                   </div>
                 </div>
-              );
-            })}
-          </div>
+                <div className="mt-1.5 text-[11px] font-medium text-[#0D5C3E]">
+                  {sf1.result ? sf1.result.summary : sf1.venue}
+                </div>
+              </div>
+            </div>
+          )}
 
-          {/* Hairline bracket connector (advancing semi-final paths tinted emerald) */}
-          <div className="hidden h-full flex-col items-center justify-center sm:flex" aria-hidden="true">
-            <svg viewBox="0 0 28 140" className="h-[130px] w-7" fill="none">
-              <path
-                d="M0 32 H14 V70 H28"
-                stroke={sf1?.result ? '#0D5C3E' : 'rgba(16,24,32,0.2)'}
-                strokeWidth={sf1?.result ? '2' : '1.5'}
+          {sf1 && (
+            <div className="hidden sm:col-start-2 sm:row-start-1 sm:flex sm:items-end" aria-hidden="true">
+              <div
+                className={`h-1/2 w-full rounded-tr-[4px] border-r-2 border-t-2 ${
+                  sf1.result ? 'border-[#0D5C3E]' : 'border-black/20'
+                }`}
               />
-              <path
-                d="M0 108 H14 V70 H28"
-                stroke={sf2?.result ? '#0D5C3E' : 'rgba(16,24,32,0.2)'}
-                strokeWidth={sf2?.result ? '2' : '1.5'}
+            </div>
+          )}
+
+          {sf2 && (
+            <div className="sm:col-start-1 sm:row-start-2 sm:pt-1.5">
+              <div
+                className={`rounded-xl border p-3 ${
+                  sf2.status === 'live'
+                    ? 'border-[#0D5C3E] bg-[#EFF8F3]'
+                    : 'border-black/12 bg-[#F8F8FA]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-[#696969]">
+                  <span>{sf2.stageLabel}</span>
+                  {sf2.status === 'live' && (
+                    <span className="rounded bg-[#E23744] px-1.5 py-0.5 text-[9px] text-white">
+                      Live
+                    </span>
+                  )}
+                </div>
+                <div className="mt-1.5 space-y-1 text-xs font-extrabold text-[#1C1C1C]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>{sf2.teamA ?? sf2.placeholderA}</span>
+                    {sf2.result && (
+                      <span className="font-mono text-[11px] font-semibold text-[#5E636E]">
+                        {sf2.result.teamARuns}/{sf2.result.teamAWickets}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span>{sf2.teamB ?? sf2.placeholderB}</span>
+                    {sf2.result && (
+                      <span className="font-mono text-[11px] font-semibold text-[#5E636E]">
+                        {sf2.result.teamBRuns}/{sf2.result.teamBWickets}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="mt-1.5 text-[11px] font-medium text-[#0D5C3E]">
+                  {sf2.result ? sf2.result.summary : sf2.venue}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {sf2 && (
+            <div className="hidden sm:col-start-2 sm:row-start-2 sm:flex sm:items-start" aria-hidden="true">
+              <div
+                className={`h-1/2 w-full rounded-br-[4px] border-b-2 border-r-2 ${
+                  sf2.result ? 'border-[#0D5C3E]' : 'border-black/20'
+                }`}
               />
-            </svg>
-          </div>
+            </div>
+          )}
+
+          {/* Shared stem turns emerald as soon as either semi-final completes */}
+          {(sf1 || sf2) && (
+            <div
+              className="hidden sm:col-start-3 sm:row-start-1 sm:row-span-2 sm:flex sm:items-center"
+              aria-hidden="true"
+            >
+              <div
+                className={`h-[2px] w-full ${
+                  sf1?.result || sf2?.result ? 'bg-[#0D5C3E]' : 'bg-black/20'
+                }`}
+              />
+            </div>
+          )}
 
           {finalFix && (
             <div
-              className={`rounded-xl border p-3.5 ${
+              className={`rounded-xl border p-3.5 sm:col-start-4 sm:row-start-1 sm:row-span-2 sm:self-center ${
                 finalFix.status === 'live'
                   ? 'border-[#0D5C3E] bg-[#EFF8F3]'
                   : 'border-[#FDE68A] bg-[#FFFBEB]'
@@ -379,7 +435,9 @@ export function TournamentView({ tournament, liveTeams = [] }: TournamentViewPro
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-display text-sm font-extrabold text-[#1C1C1C]">Past Champions</h3>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-[#9A5B00]">
-              {Object.entries(trophyCounts).map(([team, count]) => (
+              {Object.entries(trophyCounts)
+                .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+                .map(([team, count]) => (
                 <span key={team} className="inline-flex items-center gap-1 tabular-nums">
                   <Crown size={12} weight="fill" aria-hidden="true" />
                   {team} {count}

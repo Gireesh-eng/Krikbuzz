@@ -96,7 +96,7 @@ export const TEAM_ROSTERS: Record<TeamName, TeamRoster> = {
   'South Africa': {
     name: 'South Africa',
     short: 'SA',
-    accentHex: '#10B981',
+    accentHex: '#0F766E',
     players: [
       { name: 'Q. de Kock', role: 'WK', roleLabel: 'Wicketkeeper', isWicketKeeper: true, battingStyle: 'Left-hand bat' },
       { name: 'R. Hendricks', role: 'BAT', roleLabel: 'Opener', battingStyle: 'Right-hand bat' },

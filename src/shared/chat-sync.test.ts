@@ -157,3 +157,32 @@ test('mergeHydratedChatMessages keeps system dividers and pending optimistic mes
   assert.equal(afterWs.length, 5);
   assert.equal(afterWs.filter((m) => m.kind === 'system').length, 1);
 });
+
+test('mergeHydratedChatMessages collapses consecutive system dividers and strips leading divider', () => {
+  const leadingDivider: ChatMessage = {
+    ...baseMsg,
+    id: -900,
+    userId: 'system',
+    userName: 'Match Update',
+    text: 'New match live: Old Match',
+    createdAt: '2026-12-21T09:59:00.000Z',
+    kind: 'system',
+  };
+  const d1: ChatMessage = {
+    ...leadingDivider,
+    id: -800,
+    text: 'New match live: Match 2',
+    createdAt: '2026-12-21T10:05:00.000Z',
+  };
+  const d2: ChatMessage = {
+    ...leadingDivider,
+    id: -700,
+    text: 'New match live: Match 3',
+    createdAt: '2026-12-21T10:10:00.000Z',
+  };
+  const merged = mergeHydratedChatMessages([leadingDivider, baseMsg, d1, d2], [baseMsg]);
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0].id, 10);
+  assert.equal(merged[1].kind, 'system');
+  assert.equal(merged[1].text, 'New match live: Match 3');
+});

@@ -362,7 +362,7 @@ export async function generateInningsSummary(context: MatchContext): Promise<str
   const output = await callGeminiText({
     model: MODERATION_MODEL,
     systemInstruction:
-      'Summarize this completed cricket innings into EXACTLY 3 concise bullet highlights strictly grounded in the JSON stats. Do not invent any facts. Output each bullet on a new line without bullet symbols or markdown.',
+      'Summarize this completed cricket innings into EXACTLY 3 concise bullet highlights strictly grounded in the JSON stats. Format run rates to 2 decimal places (e.g. 14.00). Do not invent any facts. Output each bullet on a new line without bullet symbols or markdown.',
     input: JSON.stringify({
       innings: context.scoreboard.innings,
       scoreboard: context.scoreboard,

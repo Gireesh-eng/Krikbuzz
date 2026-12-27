@@ -262,7 +262,7 @@ export function ChatPanel({
               Match Chat
             </h2>
             <p className="flex items-center gap-1 text-[10px] font-semibold text-[#5F6672]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#0D5C3E] animate-kb-live-dot" aria-hidden="true" />
+              <span className="h-2 w-2 rounded-full bg-[#10B981] animate-kb-live-dot" aria-hidden="true" />
               Live room
             </p>
           </div>
